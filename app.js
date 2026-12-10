@@ -35,6 +35,7 @@ const MATCH_TYPE_LABELS = {
 
 const FILTER_LABELS = {
   task: "Task",
+  unanswered: "Unanswered",
   new: "New",
 };
 
@@ -60,7 +61,7 @@ const state = {
   dailyResetTimer: null,
   dataVersion: "",
   boardQueue: [],
-  filters: { task: false, new: false },
+  filters: { task: false, unanswered: false, new: false },
   folderFilters: [],
   sortMode: "random",
   sortDirection: "desc",
@@ -81,6 +82,7 @@ const elements = {
   folderModalList: document.getElementById("folder-modal-list"),
   sortAllCount: document.getElementById("sort-all-count"),
   sortTaskCount: document.getElementById("sort-task-count"),
+  sortUnansweredCount: document.getElementById("sort-unanswered-count"),
   sortNewCount: document.getElementById("sort-new-count"),
   sortModeButtons: [...document.querySelectorAll("[data-sort-mode]")],
   errorThresholdButtons: [...document.querySelectorAll("[data-error-threshold]")],
@@ -224,6 +226,7 @@ function saveSettings() {
     kind: state.currentKind,
     matchType: state.matchType,
     taskOnly: state.filters.task,
+    unansweredOnly: Boolean(state.filters.unanswered),
     newOnly: state.filters.new,
     sourceFolders: state.folderFilters.slice(),
     sourceFolder: state.folderFilters[0] || "",
@@ -292,6 +295,11 @@ function migrateProgressKeys() {
 function isChallenge(position) {
   const record = recordFor(position);
   return record.correct < record.wrong;
+}
+
+function isUnanswered(position) {
+  const record = recordFor(position);
+  return record.correct === 0 && record.wrong === 0;
 }
 
 function isNewPosition(position, now = Date.now()) {
@@ -416,6 +424,7 @@ function positionMatchesActiveFilters(position, kind) {
   if (state.folderFilters.length && !folderFilterMatches(position)) return false;
   if (state.matchType !== "all" && positionMatchType(position) !== state.matchType) return false;
   if (state.filters.task && !isChallenge(position)) return false;
+  if (state.filters.unanswered && !isUnanswered(position)) return false;
   if (state.filters.new && !isNewPosition(position)) return false;
   return true;
 }
@@ -1151,7 +1160,7 @@ function updateTotals() {
 
 function updateCounts() {
   // The left menu cell shows the final number of positions after every current
-  // condition has been applied: kind, match type, Task/New, error and source folder.
+  // condition has been applied: kind, match type, Task/Unanswered/New, error and source folder.
   const filteredCount = filteredPositionsForKind(state.currentKind).length;
   if (elements.positionCount) elements.positionCount.textContent = String(filteredCount);
 }
@@ -1552,14 +1561,17 @@ function cycleSelector(selector, delta) {
 
 function updateSortModalCounts() {
   let taskCount = 0;
+  let unansweredCount = 0;
   let newCount = 0;
   state.positions.forEach((position) => {
     if (isChallenge(position)) taskCount += 1;
+    if (isUnanswered(position)) unansweredCount += 1;
     if (isNewPosition(position)) newCount += 1;
   });
 
   if (elements.sortAllCount) elements.sortAllCount.textContent = String(state.positions.length);
   if (elements.sortTaskCount) elements.sortTaskCount.textContent = String(taskCount);
+  if (elements.sortUnansweredCount) elements.sortUnansweredCount.textContent = String(unansweredCount);
   if (elements.sortNewCount) elements.sortNewCount.textContent = String(newCount);
 }
 
@@ -1645,6 +1657,9 @@ function syncFilterButtons() {
 function toggleFilter(filter) {
   if (!(filter in state.filters)) return;
   state.filters[filter] = !state.filters[filter];
+  // Task and Unanswered have disjoint record conditions.
+  if (state.filters[filter] && filter === "task") state.filters.unanswered = false;
+  if (state.filters[filter] && filter === "unanswered") state.filters.task = false;
   resetCurrentSelection();
   syncFilterButtons();
   saveSettings();
@@ -1905,6 +1920,7 @@ async function start() {
   state.errorThreshold = normalizeErrorThreshold(settings.errorThreshold);
   if (Number(settings.filterModeVersion) >= 2) {
     state.filters.task = Boolean(settings.taskOnly ?? settings.challengeOnly ?? false);
+    state.filters.unanswered = !state.filters.task && Boolean(settings.unansweredOnly ?? false);
     state.filters.new = Boolean(settings.newOnly ?? false);
     if (Array.isArray(settings.sourceFolders)) {
       state.folderFilters = normalizedFolderFilters(settings.sourceFolders);
@@ -1915,6 +1931,7 @@ async function start() {
     }
   } else {
     state.filters.task = false;
+    state.filters.unanswered = false;
     state.filters.new = false;
   }
   syncKindButtons();

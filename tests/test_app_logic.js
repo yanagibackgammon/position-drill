@@ -1113,7 +1113,7 @@ run("Folder selection keeps the sort modal open until the hamburger/X is pressed
   assert.equal(evaluate('elements.folderModal.hidden'), false);
 });
 
-run("Sort modal exposes ALL, Task and New total counts", () => {
+run("Sort modal exposes ALL, Task, Unanswered and New total counts", () => {
   evaluate(`
     state.positions = [
       {id:"A",errorLoss:0.060,decisionKind:"checker",isNew:true},
@@ -1127,11 +1127,13 @@ run("Sort modal exposes ALL, Task and New total counts", () => {
     };
     elements.sortAllCount = {textContent:""};
     elements.sortTaskCount = {textContent:""};
+    elements.sortUnansweredCount = {textContent:""};
     elements.sortNewCount = {textContent:""};
     updateSortModalCounts();
   `);
   assert.equal(evaluate('elements.sortAllCount.textContent'), "3");
   assert.equal(evaluate('elements.sortTaskCount.textContent'), "1");
+  assert.equal(evaluate('elements.sortUnansweredCount.textContent'), "1");
   assert.equal(evaluate('elements.sortNewCount.textContent'), "2");
 });
 
@@ -1303,6 +1305,42 @@ run("Minimum error defaults to 50 and composes with existing filters", () => {
   assert.equal(evaluate("state.errorThreshold"), 50);
   assert.deepEqual(Array.from(evaluate('elements.errorThresholdButtons.map(b => b["aria-pressed"])')), ["false", "true", "false"]);
   assert.equal(evaluate("elements.folderModal.hidden"), false);
+});
+
+run("Unanswered uses zero records, combines with New and minimum error, and excludes Task", () => {
+  evaluate(`
+    state.positions = [
+      {id:"U1",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:0.050},
+      {id:"U2",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:0.100},
+      {id:"U3",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:0.100},
+      {id:"U4",decisionKind:"checker",matchLength:7,isNew:false,errorLoss:0.100},
+      {id:"U5",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:0.020},
+      {id:"U6",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:0.100},
+      {id:"U7",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:0.100}
+    ];
+    state.progress = { U2:{correct:1,wrong:0}, U3:{correct:0,wrong:1}, U6:{correct:1,wrong:1}, U7:{correct:0,wrong:0} };
+    state.currentKind = "checker";
+    state.matchType = "point";
+    state.folderFilters = [];
+    state.filters = {task:false,unanswered:false,new:true};
+    state.errorThreshold = 50;
+    state.current = null;
+    elements.folderModal.hidden = false;
+    toggleFilter("unanswered");
+  `);
+  const ids = () => Array.from(evaluate("activePool().map(p => p.id)"));
+  assert.deepEqual(ids(), ["U1", "U7"]);
+  assert.equal(evaluate("elements.folderModal.hidden"), false);
+  evaluate('toggleFilter("task")');
+  assert.equal(evaluate("state.filters.unanswered"), false);
+  assert.deepEqual(ids(), ["U3"]);
+  evaluate('toggleFilter("unanswered")');
+  assert.equal(evaluate("state.filters.task"), false);
+  assert.deepEqual(ids(), ["U1", "U7"]);
+  evaluate('state.progress.U1 = {correct:1,wrong:0}');
+  assert.deepEqual(ids(), ["U7"]);
+  evaluate('toggleFilter("unanswered")');
+  assert.equal(evaluate("state.filters.unanswered"), false);
 });
 
 console.log("All app regression tests passed.");

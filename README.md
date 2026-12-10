@@ -57,13 +57,17 @@ The selected order is persisted in browser settings and composes with all filter
 
 A position is included only while **Correct < Incorrect**. Unanswered and tied records are excluded.
 
+### Unanswered
+
+Only positions with zero correct and zero incorrect answers are included. Task and Unanswered are mutually exclusive; selecting either clears the other. The selection is saved in browser settings, and can be combined with New, minimum error and folder filters.
+
 ### Folder
 
 Source folders under `imports/` are exposed as hierarchical Sort filters.
 
 - Parent folders include all descendant folders
 - Multiple folder selections are combined with OR
-- Folder filters are combined with Task/New and decision/match-type filters using AND
+- Folder filters are combined with Task/Unanswered/New and decision/match-type filters using AND
 - Files directly under `imports/` are shown as `フォルダ未分類`
 
 ### New
