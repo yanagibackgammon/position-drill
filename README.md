@@ -55,7 +55,7 @@ The selected order is persisted in browser settings and composes with all filter
 
 ### Task
 
-A position is included while **Correct ≤ Incorrect**. Once Correct becomes strictly greater than Incorrect, it leaves Task.
+A position is included only while **Correct < Incorrect**. Unanswered and tied records are excluded.
 
 ### Folder
 
@@ -73,6 +73,10 @@ Source folders under `imports/` are exposed as hierarchical Sort filters.
 - Window: **7 days**
 - A daily scheduled rebuild runs at **03:00 JST**
 - The build writes a boolean `isNew` into each generated position
+
+### Minimum error
+
+Exactly one of `Error ≥ 20`, `Error ≥ 50` (default), or `Error ≥ 100` is selected. The original recorded equity loss (`errorLoss`) must be at least 0.020, 0.050, or 0.100 respectively. Saved standalone XGP positions (`classification: Position`) remain eligible because they have no recorded historical error. The selection is saved in browser settings and combined with the other filters using AND.
 
 ## Progress persistence
 

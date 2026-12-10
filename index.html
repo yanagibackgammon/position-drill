@@ -125,7 +125,7 @@
         </div>
         <button type="button" class="sort-filter-option" data-filter="task" aria-pressed="false" aria-label="Task filter: off">
           <span class="filter-checkbox" aria-hidden="true"></span>
-          <span class="sort-filter-copy"><span class="filter-label">Task</span><span class="sort-filter-description">Correct ≤ Incorrect</span></span>
+          <span class="sort-filter-copy"><span class="filter-label">Task</span><span class="sort-filter-description">Correct &lt; Incorrect</span></span>
           <span id="sort-task-count" class="sort-option-count">0</span>
         </button>
         <button type="button" class="sort-filter-option" data-filter="new" aria-pressed="false" aria-label="New filter: off">
@@ -133,6 +133,11 @@
           <span class="sort-filter-copy"><span class="filter-label">New</span><span class="sort-filter-description">Uploaded in the last 7 days</span></span>
           <span id="sort-new-count" class="sort-option-count">0</span>
         </button>
+        <div class="sort-mode-row" role="group" aria-label="Minimum error">
+          <button type="button" class="sort-mode-button" data-error-threshold="20" aria-pressed="false">Error ≥ 20</button>
+          <button type="button" class="sort-mode-button is-active" data-error-threshold="50" aria-pressed="true">Error ≥ 50</button>
+          <button type="button" class="sort-mode-button" data-error-threshold="100" aria-pressed="false">Error ≥ 100</button>
+        </div>
       </div>
       <div id="folder-modal-list" class="folder-modal-list" role="listbox" aria-label="Position group"></div>
     </div>

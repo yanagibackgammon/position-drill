@@ -88,17 +88,17 @@ function run(name, fn) {
   }
 }
 
-run("Task: stays until correct strictly exceeds wrong", () => {
+run("Task: only when incorrect strictly exceeds correct", () => {
   evaluate("state.progress = {}");
   assert.equal(
     evaluate('isChallenge({id:"P1",decisionKind:"checker"})'),
-    true,
+    false,
   );
 
   evaluate('state.progress = {P1:{correct:1,wrong:1}}');
   assert.equal(
     evaluate('isChallenge({id:"P1",decisionKind:"checker"})'),
-    true,
+    false,
   );
 
   evaluate('state.progress = {P1:{correct:2,wrong:1}}');
@@ -133,13 +133,13 @@ run("New: build-time boolean wins, timestamp fallback is seven days", () => {
 run("Task + New filters intersect and counts are per decision kind", () => {
   evaluate(`
     state.positions = [
-      {id:"C1",decisionKind:"checker",matchLength:7,isNew:true},
-      {id:"C2",decisionKind:"checker",matchLength:7,isNew:false},
-      {id:"D1",decisionKind:"double",matchLength:7,isNew:true},
-      {id:"T1",decisionKind:"take",matchLength:7,isNew:true}
+      {id:"C1",errorLoss:0.060,decisionKind:"checker",matchLength:7,isNew:true},
+      {id:"C2",errorLoss:0.060,decisionKind:"checker",matchLength:7,isNew:false},
+      {id:"D1",errorLoss:0.060,decisionKind:"double",matchLength:7,isNew:true},
+      {id:"T1",errorLoss:0.060,decisionKind:"take",matchLength:7,isNew:true}
     ];
     state.progress = {
-      C1:{correct:0,wrong:0},
+      C1:{correct:0,wrong:1},
       C2:{correct:1,wrong:0},
       D1:{correct:2,wrong:0},
       T1:{correct:0,wrong:1}
@@ -167,10 +167,10 @@ run("Task + New filters intersect and counts are per decision kind", () => {
 run("Folder filter includes descendants and can isolate imports root", () => {
   evaluate(`
     state.positions = [
-      {id:"R",decisionKind:"checker",sourceFolder:"",sourcePath:"root.xgp",matchLength:7,isNew:true},
-      {id:"A",decisionKind:"checker",sourceFolder:"MATCH",sourcePath:"MATCH/a.xgp",matchLength:7,isNew:true},
-      {id:"B",decisionKind:"checker",sourceFolder:"MATCH/2026",sourcePath:"MATCH/2026/b.xgp",matchLength:7,isNew:true},
-      {id:"C",decisionKind:"checker",sourceFolder:"CUBE",sourcePath:"CUBE/c.xgp",matchLength:7,isNew:true}
+      {id:"R",errorLoss:0.060,decisionKind:"checker",sourceFolder:"",sourcePath:"root.xgp",matchLength:7,isNew:true},
+      {id:"A",errorLoss:0.060,decisionKind:"checker",sourceFolder:"MATCH",sourcePath:"MATCH/a.xgp",matchLength:7,isNew:true},
+      {id:"B",errorLoss:0.060,decisionKind:"checker",sourceFolder:"MATCH/2026",sourcePath:"MATCH/2026/b.xgp",matchLength:7,isNew:true},
+      {id:"C",errorLoss:0.060,decisionKind:"checker",sourceFolder:"CUBE",sourcePath:"CUBE/c.xgp",matchLength:7,isNew:true}
     ];
     state.progress = {};
     state.matchType = "all";
@@ -209,11 +209,11 @@ run("Progress merge keeps the highest non-negative counters", () => {
 run("Folder catalog counts parents, descendants and uncategorized positions in one pass", () => {
   evaluate(`
     state.positions = [
-      {id:"R",sourceFolder:"",sourcePath:"root.xgp"},
-      {id:"A",sourceFolder:"MATCH",sourcePath:"MATCH/a.xgp"},
-      {id:"B",sourceFolder:"MATCH/2026",sourcePath:"MATCH/2026/b.xgp"},
-      {id:"C",sourceFolder:"MATCH/2026",sourcePath:"MATCH/2026/c.xgp"},
-      {id:"D",sourceFolder:"CUBE",sourcePath:"CUBE/d.xgp"}
+      {id:"R",errorLoss:0.060,sourceFolder:"",sourcePath:"root.xgp"},
+      {id:"A",errorLoss:0.060,sourceFolder:"MATCH",sourcePath:"MATCH/a.xgp"},
+      {id:"B",errorLoss:0.060,sourceFolder:"MATCH/2026",sourcePath:"MATCH/2026/b.xgp"},
+      {id:"C",errorLoss:0.060,sourceFolder:"MATCH/2026",sourcePath:"MATCH/2026/c.xgp"},
+      {id:"D",errorLoss:0.060,sourceFolder:"CUBE",sourcePath:"CUBE/d.xgp"}
     ];
   `);
   assert.deepEqual(
@@ -526,13 +526,13 @@ run("Match type classification uses score and current cube for DMP", () => {
 run("ALL decision kind and match type filter compose with Task/New", () => {
   evaluate(`
     state.positions = [
-      {id:"C7",decisionKind:"checker",matchLength:7,isNew:true},
-      {id:"D1",decisionKind:"double",matchLength:1,isNew:true},
-      {id:"TU",decisionKind:"take",matchLength:99999,isNew:true},
-      {id:"C7OLD",decisionKind:"checker",matchLength:7,isNew:false}
+      {id:"C7",errorLoss:0.060,decisionKind:"checker",matchLength:7,isNew:true},
+      {id:"D1",errorLoss:0.060,decisionKind:"double",matchLength:1,isNew:true},
+      {id:"TU",errorLoss:0.060,decisionKind:"take",matchLength:99999,isNew:true},
+      {id:"C7OLD",errorLoss:0.060,decisionKind:"checker",matchLength:7,isNew:false}
     ];
     state.progress = {
-      C7:{correct:0,wrong:0},
+      C7:{correct:0,wrong:1},
       D1:{correct:0,wrong:0},
       TU:{correct:0,wrong:0},
       C7OLD:{correct:0,wrong:0}
@@ -591,11 +591,11 @@ run("Checker match selector includes DMP, Double/Take selector skips it", () => 
 run("Positions count follows every active condition", () => {
   evaluate(`
     state.positions = [
-      {id:"C7",decisionKind:"checker",matchLength:7,isNew:true},
-      {id:"C7OLD",decisionKind:"checker",matchLength:7,isNew:false},
-      {id:"D7",decisionKind:"double",matchLength:7,isNew:true},
-      {id:"C1",decisionKind:"checker",matchLength:1,isNew:true},
-      {id:"DU",decisionKind:"double",matchLength:99999,isNew:true}
+      {id:"C7",errorLoss:0.060,decisionKind:"checker",matchLength:7,isNew:true},
+      {id:"C7OLD",errorLoss:0.060,decisionKind:"checker",matchLength:7,isNew:false},
+      {id:"D7",errorLoss:0.060,decisionKind:"double",matchLength:7,isNew:true},
+      {id:"C1",errorLoss:0.060,decisionKind:"checker",matchLength:1,isNew:true},
+      {id:"DU",errorLoss:0.060,decisionKind:"double",matchLength:99999,isNew:true}
     ];
     state.progress = {};
     state.currentKind = "checker";
@@ -611,8 +611,8 @@ run("Positions count follows every active condition", () => {
 run("Checker + DMP switches match type to ALL when changing to Double/Take", () => {
   evaluate(`
     state.positions = [
-      {id:"DMP-C",decisionKind:"checker",matchLength:1},
-      {id:"PM-D",decisionKind:"double",matchLength:7,playerScore:0,opponentScore:0}
+      {id:"DMP-C",errorLoss:0.060,decisionKind:"checker",matchLength:1},
+      {id:"PM-D",errorLoss:0.060,decisionKind:"double",matchLength:7,playerScore:0,opponentScore:0}
     ];
     state.currentKind = "checker";
     state.matchType = "dmp";
@@ -645,7 +645,7 @@ run("Cube-aware DMP positions sort into DMP instead of Point Match", () => {
   evaluate(`
     state.positions = [
       {
-        id:"DMP-99-11-C2",
+        id:"DMP-99-11-C2",errorLoss:0.060,
         decisionKind:"checker",
         matchLength:11,
         playerScore:9,
@@ -654,7 +654,7 @@ run("Cube-aware DMP positions sort into DMP instead of Point Match", () => {
         isNew:true
       },
       {
-        id:"POINT-99-11-C1",
+        id:"POINT-99-11-C1",errorLoss:0.060,
         decisionKind:"checker",
         matchLength:11,
         playerScore:9,
@@ -1089,8 +1089,8 @@ run("SP kind labels keep full Checker Play / Double Action names", () => {
 run("Folder choices exclude selectable ALL and root is フォルダ未分類", () => {
   evaluate(`
     state.positions = [
-      {id:"R",decisionKind:"checker",sourceFolder:"",sourcePath:"root.xgp",matchLength:7},
-      {id:"A",decisionKind:"checker",sourceFolder:"MATCH",sourcePath:"MATCH/a.xgp",matchLength:7}
+      {id:"R",errorLoss:0.060,decisionKind:"checker",sourceFolder:"",sourcePath:"root.xgp",matchLength:7},
+      {id:"A",errorLoss:0.060,decisionKind:"checker",sourceFolder:"MATCH",sourcePath:"MATCH/a.xgp",matchLength:7}
     ];
     state.folderFilters = [];
     renderFolderModal();
@@ -1103,7 +1103,7 @@ run("Folder choices exclude selectable ALL and root is フォルダ未分類", (
 run("Folder selection keeps the sort modal open until the hamburger/X is pressed", () => {
   evaluate(`
     state.positions = [
-      {id:"A",decisionKind:"checker",sourceFolder:"MATCH",sourcePath:"MATCH/a.xgp",matchLength:7}
+      {id:"A",errorLoss:0.060,decisionKind:"checker",sourceFolder:"MATCH",sourcePath:"MATCH/a.xgp",matchLength:7}
     ];
     state.folderFilters = [];
     elements.folderModal.hidden = false;
@@ -1116,9 +1116,9 @@ run("Folder selection keeps the sort modal open until the hamburger/X is pressed
 run("Sort modal exposes ALL, Task and New total counts", () => {
   evaluate(`
     state.positions = [
-      {id:"A",decisionKind:"checker",isNew:true},
-      {id:"B",decisionKind:"checker",isNew:false},
-      {id:"C",decisionKind:"double",isNew:true}
+      {id:"A",errorLoss:0.060,decisionKind:"checker",isNew:true},
+      {id:"B",errorLoss:0.060,decisionKind:"checker",isNew:false},
+      {id:"C",errorLoss:0.060,decisionKind:"double",isNew:true}
     ];
     state.progress = {
       [progressKey(state.positions[0])]: {correct:0, wrong:1},
@@ -1131,18 +1131,18 @@ run("Sort modal exposes ALL, Task and New total counts", () => {
     updateSortModalCounts();
   `);
   assert.equal(evaluate('elements.sortAllCount.textContent'), "3");
-  assert.equal(evaluate('elements.sortTaskCount.textContent'), "2");
+  assert.equal(evaluate('elements.sortTaskCount.textContent'), "1");
   assert.equal(evaluate('elements.sortNewCount.textContent'), "2");
 });
 
 run("Sort modes support filename and added-date ascending/descending order", () => {
   evaluate(`
     state.positions = [
-      {id:"B2",decisionKind:"checker",sourceFile:"B10.xgp",sourcePath:"Z/B10.xgp",gameNumber:1,moveNumber:2,sourceUploadedAtMs:100},
-      {id:"A2",decisionKind:"checker",sourceFile:"A2.xgp",sourcePath:"A/A2.xgp",gameNumber:2,moveNumber:1,sourceUploadedAtMs:300},
-      {id:"A1",decisionKind:"checker",sourceFile:"A2.xgp",sourcePath:"A/A2.xgp",gameNumber:1,moveNumber:4,sourceUploadedAtMs:300},
-      {id:"B1",decisionKind:"checker",sourceFile:"B2.xgp",sourcePath:"B/B2.xgp",gameNumber:1,moveNumber:1,sourceUploadedAtMs:200},
-      {id:"U",decisionKind:"checker",sourceFile:"Undated.xgp",sourcePath:"U/Undated.xgp"}
+      {id:"B2",errorLoss:0.060,decisionKind:"checker",sourceFile:"B10.xgp",sourcePath:"Z/B10.xgp",gameNumber:1,moveNumber:2,sourceUploadedAtMs:100},
+      {id:"A2",errorLoss:0.060,decisionKind:"checker",sourceFile:"A2.xgp",sourcePath:"A/A2.xgp",gameNumber:2,moveNumber:1,sourceUploadedAtMs:300},
+      {id:"A1",errorLoss:0.060,decisionKind:"checker",sourceFile:"A2.xgp",sourcePath:"A/A2.xgp",gameNumber:1,moveNumber:4,sourceUploadedAtMs:300},
+      {id:"B1",errorLoss:0.060,decisionKind:"checker",sourceFile:"B2.xgp",sourcePath:"B/B2.xgp",gameNumber:1,moveNumber:1,sourceUploadedAtMs:200},
+      {id:"U",errorLoss:0.060,decisionKind:"checker",sourceFile:"Undated.xgp",sourcePath:"U/Undated.xgp"}
     ];
   `);
   assert.deepEqual(
@@ -1170,9 +1170,9 @@ run("Sort modes support filename and added-date ascending/descending order", () 
 run("Sequential sort modes follow the selected direction and wrap", () => {
   evaluate(`
     state.positions = [
-      {id:"C",decisionKind:"checker",sourceFile:"C.xgp",sourceUploadedAtMs:100},
-      {id:"A",decisionKind:"checker",sourceFile:"A.xgp",sourceUploadedAtMs:300},
-      {id:"B",decisionKind:"checker",sourceFile:"B.xgp",sourceUploadedAtMs:200}
+      {id:"C",errorLoss:0.060,decisionKind:"checker",sourceFile:"C.xgp",sourceUploadedAtMs:100},
+      {id:"A",errorLoss:0.060,decisionKind:"checker",sourceFile:"A.xgp",sourceUploadedAtMs:300},
+      {id:"B",errorLoss:0.060,decisionKind:"checker",sourceFile:"B.xgp",sourceUploadedAtMs:200}
     ];
     state.matchType = "all";
     state.filters = {task:false,new:false};
@@ -1256,6 +1256,53 @@ run("Sort buttons select one mode and toggle filename/added direction on repeat 
     ["false", "true", "false"],
   );
   assert.equal(evaluate('elements.folderModal.hidden'), false);
+});
+
+run("Minimum error defaults to 50 and composes with existing filters", () => {
+  assert.equal(evaluate("DEFAULT_ERROR_THRESHOLD"), 50);
+  assert.equal(evaluate("normalizeErrorThreshold(undefined)"), 50);
+  assert.equal(evaluate("normalizeErrorThreshold(0)"), 50);
+  assert.equal(evaluate('normalizeErrorThreshold("100")'), 100);
+  evaluate(`
+    state.positions = [
+      {id:"below",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:0.0199},
+      {id:"20",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:0.020},
+      {id:"49",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:0.0499},
+      {id:"50",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:0.050},
+      {id:"100",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:0.100},
+      {id:"saved",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:0,classification:"Position"},
+      {id:"old",decisionKind:"checker",matchLength:7,isNew:false,errorLoss:0.150},
+      {id:"double",decisionKind:"double",matchLength:7,isNew:true,errorLoss:0.150},
+      {id:"unknown",decisionKind:"checker",matchLength:7,isNew:true}
+    ];
+    state.currentKind = "checker";
+    state.matchType = "point";
+    state.folderFilters = [];
+    state.filters = {task:false,new:true};
+    state.errorThreshold = DEFAULT_ERROR_THRESHOLD;
+    state.progress = { "100": {correct:0,wrong:1} };
+  `);
+  const ids = () => Array.from(evaluate("activePool().map(p => p.id)"));
+  assert.deepEqual(ids(), ["50", "100", "saved"]);
+  evaluate('state.errorThreshold = 20');
+  assert.deepEqual(ids(), ["20", "49", "50", "100", "saved"]);
+  evaluate('state.errorThreshold = 100');
+  assert.deepEqual(ids(), ["100", "saved"]);
+  evaluate('state.filters.task = true');
+  assert.deepEqual(ids(), ["100"]);
+  evaluate(`
+    elements.errorThresholdButtons = ERROR_THRESHOLDS.map(threshold => ({
+      dataset: {errorThreshold: String(threshold)},
+      classList: {toggle(name, active) { this.active = active; }},
+      setAttribute(name, value) { this[name] = value; }
+    }));
+    elements.folderModal.hidden = false;
+    state.positions = [];
+    setErrorThreshold("50");
+  `);
+  assert.equal(evaluate("state.errorThreshold"), 50);
+  assert.deepEqual(Array.from(evaluate('elements.errorThresholdButtons.map(b => b["aria-pressed"])')), ["false", "true", "false"]);
+  assert.equal(evaluate("elements.folderModal.hidden"), false);
 });
 
 console.log("All app regression tests passed.");

@@ -43,6 +43,8 @@ const MATCH_TYPE_ORDER = ["all", "point", "dmp", "unlimited"];
 const CUBE_MATCH_TYPE_ORDER = ["all", "point", "unlimited"];
 const SORT_MODE_ORDER = ["filename", "added", "random"];
 const SORT_DIRECTION_ORDER = ["desc", "asc"];
+const ERROR_THRESHOLDS = [20, 50, 100];
+const DEFAULT_ERROR_THRESHOLD = 50;
 
 const state = {
   positions: [],
@@ -62,6 +64,7 @@ const state = {
   folderFilters: [],
   sortMode: "random",
   sortDirection: "desc",
+  errorThreshold: DEFAULT_ERROR_THRESHOLD,
 };
 
 const elements = {
@@ -80,6 +83,7 @@ const elements = {
   sortTaskCount: document.getElementById("sort-task-count"),
   sortNewCount: document.getElementById("sort-new-count"),
   sortModeButtons: [...document.querySelectorAll("[data-sort-mode]")],
+  errorThresholdButtons: [...document.querySelectorAll("[data-error-threshold]")],
   board: document.getElementById("board-image"),
   positionCorrect: document.getElementById("position-correct"),
   positionWrong: document.getElementById("position-wrong"),
@@ -225,6 +229,7 @@ function saveSettings() {
     sourceFolder: state.folderFilters[0] || "",
     sortMode: state.sortMode,
     sortDirection: state.sortDirection,
+    errorThreshold: state.errorThreshold,
     filterModeVersion: FILTER_MODE_VERSION,
   };
   saveLocalJSON(SETTINGS_KEY, settings);
@@ -286,7 +291,7 @@ function migrateProgressKeys() {
 
 function isChallenge(position) {
   const record = recordFor(position);
-  return record.correct <= record.wrong;
+  return record.correct < record.wrong;
 }
 
 function isNewPosition(position, now = Date.now()) {
@@ -398,7 +403,15 @@ function availableFolderFilters() {
   return folderFilterCatalog().filters;
 }
 
+function matchesErrorThreshold(position, threshold = state.errorThreshold) {
+  // Saved standalone positions have no historical played-move error.
+  if (position.classification === "Position") return true;
+  const loss = Number(position.errorLoss);
+  return Number.isFinite(loss) && loss >= 0 && loss + 1e-12 >= threshold / 1000;
+}
+
 function positionMatchesActiveFilters(position, kind) {
+  if (!matchesErrorThreshold(position)) return false;
   if (kind !== "all" && decisionKind(position) !== kind) return false;
   if (state.folderFilters.length && !folderFilterMatches(position)) return false;
   if (state.matchType !== "all" && positionMatchType(position) !== state.matchType) return false;
@@ -1138,7 +1151,7 @@ function updateTotals() {
 
 function updateCounts() {
   // The left menu cell shows the final number of positions after every current
-  // condition has been applied: kind, match type, Task/New and source folder.
+  // condition has been applied: kind, match type, Task/New, error and source folder.
   const filteredCount = filteredPositionsForKind(state.currentKind).length;
   if (elements.positionCount) elements.positionCount.textContent = String(filteredCount);
 }
@@ -1592,6 +1605,29 @@ function setSortMode(mode) {
   renderCurrent();
 }
 
+function normalizeErrorThreshold(value) {
+  const threshold = Number(value);
+  return ERROR_THRESHOLDS.includes(threshold) ? threshold : DEFAULT_ERROR_THRESHOLD;
+}
+
+function syncErrorThresholdButtons() {
+  elements.errorThresholdButtons.forEach((button) => {
+    const active = Number(button.dataset.errorThreshold) === state.errorThreshold;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+}
+
+function setErrorThreshold(value) {
+  const threshold = normalizeErrorThreshold(value);
+  if (threshold === state.errorThreshold) return;
+  state.errorThreshold = threshold;
+  resetCurrentSelection();
+  syncErrorThresholdButtons();
+  saveSettings();
+  renderCurrent();
+}
+
 function syncFilterButtons() {
   updateSortModalCounts();
   elements.filterButtons.forEach((button) => {
@@ -1627,6 +1663,7 @@ function renderFolderModal() {
 
   updateSortModalCounts();
   syncSortModeButtons();
+  syncErrorThresholdButtons();
   const { filters, counts } = folderFilterCatalog();
   elements.folderModalList.innerHTML = filters.map((filter) => {
     const selected = state.folderFilters.includes(filter);
@@ -1749,6 +1786,9 @@ function installEvents() {
   elements.sortModeButtons.forEach((button) => {
     button.addEventListener("click", () => setSortMode(button.dataset.sortMode));
   });
+  elements.errorThresholdButtons.forEach((button) => {
+    button.addEventListener("click", () => setErrorThreshold(button.dataset.errorThreshold));
+  });
   elements.folderModalList?.addEventListener("click", (event) => {
     const option = event.target.closest?.("[data-folder-filter]");
     if (!option) return;
@@ -1862,6 +1902,7 @@ async function start() {
   state.matchType = normalizeMatchTypeForKind(state.currentKind, state.matchType);
   if (SORT_MODE_ORDER.includes(settings.sortMode)) state.sortMode = settings.sortMode;
   if (SORT_DIRECTION_ORDER.includes(settings.sortDirection)) state.sortDirection = settings.sortDirection;
+  state.errorThreshold = normalizeErrorThreshold(settings.errorThreshold);
   if (Number(settings.filterModeVersion) >= 2) {
     state.filters.task = Boolean(settings.taskOnly ?? settings.challengeOnly ?? false);
     state.filters.new = Boolean(settings.newOnly ?? false);
@@ -1879,6 +1920,7 @@ async function start() {
   syncKindButtons();
   syncMatchTypeButtons();
   syncSortModeButtons();
+  syncErrorThresholdButtons();
   syncFilterButtons();
   installSmartphoneZoomGuard();
   installEvents();
