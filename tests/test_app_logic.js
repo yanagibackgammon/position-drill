@@ -1530,3 +1530,14 @@ run("Immutable analysis backup validates chunk boundaries", () => {
   assert.equal(evaluate('validAnalysisChunk({a:{candidates:null}})'),false);
   assert.equal(evaluate('validAnalysisChunk({})'),false);
 });
+
+run("Position classification is invariant under a complete colour reversal", () => {
+  const results = evaluate(`(() => {
+    const b=Array(26).fill(0); b[1]=2;b[2]=2;b[3]=2;b[4]=2;b[5]=2;b[6]=2;b[13]=3;b[0]=-1;b[19]=-5;b[20]=-5;b[24]=-4;
+    const reversed=b.slice().reverse().map(n=>-n);
+    return [classifyGamePhases({position:b,classification:"Position"}),classifyGamePhases({position:reversed,classification:"Position"}),classifyGamePhases({position:b,quizPosition:reversed,decisionKind:"take",classification:"Position"})];
+  })()`);
+  assert.deepEqual(Array.from(results[0]),Array.from(results[1]));
+  assert.deepEqual(Array.from(results[1]),Array.from(results[2]));
+  assert.ok(results[0].includes("closeout"));
+});

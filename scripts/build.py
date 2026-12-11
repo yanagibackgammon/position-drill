@@ -33,6 +33,7 @@ from scripts.boards import (  # noqa: E402
 )
 from scripts.dataset import ANALYSIS_CHUNK_SIZE, compact_json, encode_question_index  # noqa: E402
 from scripts.frontend import write_frontend  # noqa: E402
+from scripts.quality import QualityAudit, valid_board, reverse_board  # noqa: E402
 
 IMPORTS_DIR = ROOT / "imports"
 DIST_DIR = ROOT / "dist"
@@ -1387,6 +1388,7 @@ def build() -> None:
     (DIST_DIR / ".nojekyll").write_text("", encoding="utf-8")
 
     imported_files = imported_source_files()
+    audit = QualityAudit(DIST_DIR)
     rows: list[dict[str, Any]] = []
     match_summaries: list[dict[str, Any]] = []
     seen_matches: dict[str, str] = {}
@@ -1395,9 +1397,16 @@ def build() -> None:
     duplicate_xgp_files: list[tuple[str, str]] = []
 
     for source in imported_files:
-        match = xgread.read(source)
+        try:
+            match = xgread.read(source)
+            all_decisions = list(match.decisions())
+        except Exception as error:
+            raise RuntimeError(f"Unable to parse source {source.relative_to(IMPORTS_DIR)}: {type(error).__name__}") from error
+        audit.stats["sources_parsed"] += 1
         standalone = is_xgp_source(source)
-        all_decisions = list(match.decisions())
+        audit.stats["standalone_sources" if standalone else "match_sources"] += 1
+        if not all_decisions:
+            audit.issue("source_without_decisions", source.name, critical=False)
         decisions = primary_decisions(source, match)
         decision_indexes = {
             (item.game_number, item.move_number): index
@@ -1504,6 +1513,16 @@ def build() -> None:
                     if row["onRollOpponent"] != row["player"]:
                         row["onRollOpponent"] = "Opponent"
                 ensure_row_probabilities(row)
+                if isinstance(event, Move) and event.moves and not standalone:
+                    raw_before, raw_after = event.position_before.points, event.position_after.points
+                    if valid_board(raw_before) and valid_board(raw_after, terminal=True):
+                        replayed, _ = _apply_moves(event.moves, event.position_before)
+                        if list(replayed) == list(raw_after):
+                            audit.stats[f"played_replay_direct_player_{event.player}"] += 1
+                        elif list(replayed) == reverse_board(raw_after):
+                            audit.stats[f"played_replay_reversed_player_{event.player}"] += 1
+                        else:
+                            audit.issue(f"played_replay_unmatched_player_{event.player}", row["id"], critical=False)
                 quiz_render_row, quiz_marker = quiz_render_state(row)
                 row["boardImage"] = write_board_asset("boards", render_board_svg(
                     quiz_render_row, show_pip_counts=True, on_roll_marker=quiz_marker))
@@ -1515,7 +1534,9 @@ def build() -> None:
                         after_position = candidate.pop("_positionAfter", None)
                         move_highlights = candidate.pop("_moveHighlights", None)
                         if after_position is None:
+                            audit.issue("candidate_board_missing", row["id"])
                             continue
+                        audit.candidate_board(row, candidate, after_position)
                         move_board_row = dict(row)
                         move_board_row["position"] = after_position
                         candidate["moveBoardImage"] = write_board_asset(
@@ -1525,6 +1546,7 @@ def build() -> None:
                 # Double/Take diagrams are fixed before the cube offer.
                 # Their unused candidate SVGs need not be generated.
 
+                audit.row(row)
                 rows.append(row)
 
         match_summaries.append(
@@ -1546,6 +1568,9 @@ def build() -> None:
 
     # Validate the complete generated dataset before publishing it.
     validate_output_rows(rows)
+    audit.stats["duplicate_matches_skipped"] = len(duplicate_match_files)
+    audit.stats["duplicate_xgp_skipped"] = len(duplicate_xgp_files)
+    audit.finish()
 
     rows.sort(key=lambda row: (-float(row["errorLoss"]), row["sourceFile"], row["gameNumber"], row["moveNumber"]))
     payload = {
@@ -1573,7 +1598,7 @@ def build() -> None:
     revision_payload = {"meta": {key: value for key, value in payload["meta"].items()
                                  if key != "generatedAt"}, "positions": rows}
     revision = hashlib.sha256()
-    for module_path in (Path(__file__), ROOT / "scripts/boards.py", ROOT / "scripts/dataset.py"):
+    for module_path in (Path(__file__), ROOT / "scripts/boards.py", ROOT / "scripts/dataset.py", ROOT / "scripts/quality.py"):
         revision.update(module_path.read_bytes())
     revision.update(json.dumps(revision_payload, ensure_ascii=False, separators=(",", ":"),
                                allow_nan=False).encode("utf-8"))

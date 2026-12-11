@@ -175,3 +175,7 @@ Edit the owning fragment, not the generated `dist/app.js`. The fragments share a
 | `src/js/startup.js` | Application startup and lifecycle |
 
 Public data compatibility files remain intentionally until mixed-version behavior has been verified. Do not delete old schema fallbacks solely to reduce output size.
+
+### Data quality gate
+
+`scripts/quality.py` audits generated positions, content-addressed SVG references, candidate ranks and equity differences, PIP counts, and Take/Pass orientation. Every compact question plus its analysis chunk must reconstruct the original row exactly. Definite structural failures stop publication so the previous Pages release remains available; uncertain source semantics (e.g. unmatched recorded move replay, probability vector anomalies, repeated historical XGIDs) are counted separately in CI logs and are not silently deleted. The game-phase tags remain structural heuristics, not definitive strategic classifications.

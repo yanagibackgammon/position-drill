@@ -67,6 +67,7 @@ def write_split_dataset(dist: Path, data_dir: Path, payload: dict[str, Any]) -> 
     meta = {key: value for key, value in payload["meta"].items()
             if key not in {"matches", "generatedAt"}}
     index_rows = []
+    chunks_by_path: dict[str, dict[str, Any]] = {}
     for kind in ("checker", "double", "take"):
         # Stable grouping by source reduces random chunk invalidation when
         # unrelated positions are added. Restore original index order below.
@@ -83,6 +84,7 @@ def write_split_dataset(dist: Path, data_dir: Path, payload: dict[str, Any]) -> 
             path = dist / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
+            chunks_by_path[relative] = details
             for row in batch:
                 entry = {key: value for key, value in row.items()
                          if key not in {"candidates", "quizCandidates"}}
@@ -96,6 +98,13 @@ def write_split_dataset(dist: Path, data_dir: Path, payload: dict[str, Any]) -> 
     index = {"meta": meta, "positions": index_rows}
     (data_dir / "index.json").write_text(compact_json(index), encoding="utf-8")
     compact_index = encode_question_index(meta, index_rows)
+    for original, entry, encoded in zip(rows, index_rows, compact_index["rows"], strict=True):
+        restored = {key: compact_index["strings"][key][value] if key in compact_index["strings"] else value
+                    for key, value in zip(QUESTION_FIELDS, encoded, strict=True) if value is not None}
+        relative = restored.pop("analysisPath")
+        if {**restored, **chunks_by_path[relative][original["id"]]} != original:
+            raise RuntimeError(f"Compact dataset round-trip mismatch: {original['id']}")
+    print(f"Quality audit: compact round-trip verified for {len(rows)} positions.")
     (data_dir / "index-v2.json").write_text(compact_json(compact_index), encoding="utf-8")
     (data_dir / "manifest.json").write_text(
         compact_json({"contentVersion": meta["contentVersion"],

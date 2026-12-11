@@ -35,13 +35,13 @@ Scope: the agreed 50 items; preserve the existing visual design and study data, 
 | 29 | Constants | Centralized frontend assembly manifest, network/storage timeouts and path patterns |
 | 30 | Naming | Documented historical Review/task naming; broader rename audit pending |
 | 31 | Internal docs | Updated architecture, build commands, storage ownership and module responsibilities |
-| 32 | XG/XGP parsing | Pending |
-| 33 | Duplicate position detection | Pending |
-| 34 | Position classification | Pending |
-| 35 | Cube rules | Pending |
-| 36 | Equity/rates/PIP consistency | Pending |
-| 37 | Board and answer consistency | Pending |
-| 38 | Invalid data detection | Pending |
+| 32 | XG/XGP parsing | Existing XG/XGP rules retained; full source parse and recorded-move replay audit added; corpus review pending |
+| 33 | Duplicate position detection | Existing source deduplication retained; repeated kind/XGID audit (historical occurrences retained) |
+| 34 | Position classification | Colour-reversal and Take/Pass classification regression added; heuristic classification retained |
+| 35 | Cube rules | Existing legality checks plus cube state, Crawford, candidate shape, score/cube orientation audit |
+| 36 | Equity/rates/PIP consistency | Cumulative rates, equity differences and candidate PIP verification added; corpus review pending |
+| 37 | Board and answer consistency | Content-hash SVG checks and full compact data round-trip verification added |
+| 38 | Invalid data detection | Structural errors block publication; ambiguous source data reported separately for review; no silent deletion |
 | 39 | PC/mobile interaction | Pending |
 | 40 | Accessibility | Pending |
 | 41 | Keyboard | Pending |
@@ -49,7 +49,7 @@ Scope: the agreed 50 items; preserve the existing visual design and study data, 
 | 43 | SEO/OGP | Pending |
 | 44 | Incremental build | Pending |
 | 45 | Actions efficiency | Pending |
-| 46 | Regression coverage | Added assembly contract tests; existing behavior tests use assembled frontend; broader work pending |
+| 46 | Regression coverage | Added quality, classification and full-dataset round-trip tests; broader work pending |
 | 47 | Real-browser tests | Pending |
 | 48 | Performance measurement | Pending |
 | 49 | Security/public data | Pending |
