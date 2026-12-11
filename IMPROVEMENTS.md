@@ -80,9 +80,11 @@ Accepted items are intentionally scoped to this static application. Compatibilit
 ## Maintenance policy
 
 - Preserve the established UI, question semantics and existing study history. Do not introduce unsolicited feature or architectural work.
-- Add or update shareable XG/XGP files under `imports/`; the existing main-push and daily scheduled workflow builds and verifies the site.
+- Add or update shareable XG/XGP files under `positions/`; the existing main-push and daily scheduled workflow builds and verifies the site.
 - For a failed workflow, inspect the first failing gate and fix the underlying cause; keep the last successful release online. Never bypass tests just to publish.
 - Keep historical storage keys and compatibility data unless a separately justified, tested migration is approved.
 - Compare each release's local CI performance metrics and data-quality counts to the baseline, accounting for corpus growth and runner variability. Investigate unexpected changes or reproducible regressions.
 - Treat structural data errors, missing assets, persistence regressions, and failed cross-engine smoke tests as release blockers. Review known duplicate-identity notes separately.
 - Reopen an improvement item only if an observed defect, material regression, new requirement or dependency/security issue warrants it.
+
+Maintenance change (2026-12-11): source folder renamed to `positions/`. The source-relative paths, stable position identities and browser storage keys are unchanged. A one-time full before/after dataset comparison guards publication; Git upload dates exclude this directory-only move.

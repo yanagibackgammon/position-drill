@@ -3,6 +3,8 @@ from __future__ import annotations
 import unittest
 import tempfile
 import json
+import subprocess
+import os
 from unittest.mock import patch
 from pathlib import Path
 from datetime import UTC, datetime, timedelta
@@ -51,9 +53,43 @@ class BuildLogicTests(unittest.TestCase):
                 self.assertLessEqual(len(chunk), build.ANALYSIS_CHUNK_SIZE)
                 self.assertEqual({**actual, **chunk[actual["id"]]}, expected)
 
-    def test_source_location_fields_preserve_import_subfolders(self) -> None:
-        nested = build.IMPORTS_DIR / "MATCH" / "2026" / "sample.xgp"
-        root_file = build.IMPORTS_DIR / "root.xgp"
+    def test_root_rename_keeps_original_upload_date_and_future_edits(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def git(*args, day=None):
+                env = dict(os.environ)
+                if day:
+                    env.update(GIT_AUTHOR_DATE=day, GIT_COMMITTER_DATE=day)
+                return subprocess.check_output(["git", "-C", str(root), *args],
+                                               env=env, text=True).strip()
+            git("init", "-q")
+            git("config", "user.name", "Position Drill test")
+            git("config", "user.email", "test@example.invalid")
+            (root / "imports").mkdir()
+            old = root / "imports" / "sample.xgp"
+            old.write_bytes(b"original")
+            git("add", ".")
+            git("commit", "-qm", "add", day="2025-01-01T00:00:00Z")
+            old.write_bytes(b"updated")
+            git("add", ".")
+            git("commit", "-qm", "update", day="2025-02-01T00:00:00Z")
+            parent = git("rev-parse", "HEAD")
+            git("mv", "imports", "positions")
+            git("commit", "-qm", "rename", day="2025-03-01T00:00:00Z")
+            new = root / "positions" / "sample.xgp"
+            with patch.object(build, "ROOT", root), patch.object(build, "POSITIONS_RENAME_PARENT", parent):
+                self.assertEqual(build.source_uploaded_at(new), "2025-02-01T00:00:00+00:00")
+                new.write_bytes(b"new analysis")
+                added = root / "positions" / "added.xgp"
+                added.write_bytes(b"new source")
+                git("add", ".")
+                git("commit", "-qm", "actual update", day="2025-04-01T00:00:00Z")
+                self.assertEqual(build.source_uploaded_at(new), "2025-04-01T00:00:00+00:00")
+                self.assertEqual(build.source_uploaded_at(added), "2025-04-01T00:00:00+00:00")
+
+    def test_source_location_fields_preserve_position_subfolders(self) -> None:
+        nested = build.POSITIONS_DIR / "MATCH" / "2026" / "sample.xgp"
+        root_file = build.POSITIONS_DIR / "root.xgp"
         self.assertEqual(
             build.source_location_fields(nested),
             {
@@ -298,23 +334,23 @@ class BuildLogicTests(unittest.TestCase):
         self.assertEqual(build.cube_value_number(3), 8)
 
     def test_imported_source_files_accepts_uppercase_xg_extensions(self) -> None:
-        original = build.IMPORTS_DIR
+        original = build.POSITIONS_DIR
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "a.XGP").write_bytes(b"x")
             (root / "b.XG").write_bytes(b"x")
             (root / "ignore.txt").write_text("x", encoding="utf-8")
-            build.IMPORTS_DIR = root
+            build.POSITIONS_DIR = root
             try:
                 self.assertEqual(
                     [path.name for path in build.imported_source_files()],
                     ["a.XGP", "b.XG"],
                 )
             finally:
-                build.IMPORTS_DIR = original
+                build.POSITIONS_DIR = original
 
     def test_imported_source_files_reads_nested_subfolders_recursively(self) -> None:
-        original = build.IMPORTS_DIR
+        original = build.POSITIONS_DIR
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             nested = root / "archive" / "2026" / "august"
@@ -323,7 +359,7 @@ class BuildLogicTests(unittest.TestCase):
             (nested / "nested.xgp").write_bytes(b"x")
             (nested / "UPPER.XG").write_bytes(b"x")
             (nested / "ignore.txt").write_text("x", encoding="utf-8")
-            build.IMPORTS_DIR = root
+            build.POSITIONS_DIR = root
             try:
                 relative = [
                     path.relative_to(root).as_posix()
@@ -338,7 +374,7 @@ class BuildLogicTests(unittest.TestCase):
                     ],
                 )
             finally:
-                build.IMPORTS_DIR = original
+                build.POSITIONS_DIR = original
 
     def test_standalone_xgp_cube_is_kept_when_errcube_is_not_analysed(self) -> None:
         evaluation = build.Evaluation(

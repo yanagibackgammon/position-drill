@@ -6,7 +6,7 @@ A backgammon study app for practicing checker play and cube decisions using Extr
 
 Position Drill is self-contained in one repository.
 
-- `imports/` — source XG match files and standalone XGP position files
+- `positions/` — source XG match files and standalone XGP position files
 - `scripts/build.py` — **the only build entry point**; XG import and orchestration
 - `scripts/boards.py` — SVG rendering and board orientation
 - `scripts/dataset.py` — content-addressed assets, compact index and analysis chunks
@@ -25,7 +25,7 @@ Position Drill is self-contained in one repository.
 
 `.xgp` is treated as a saved standalone analysis position rather than a played match.
 
-- `.xg`, `.xgp`, `.XG`, and `.XGP` are discovered recursively under `imports/`.
+- `.xg`, `.xgp`, `.XG`, and `.XGP` are discovered recursively under `positions/`.
 - XGP positions are included from their saved analysis even when XG stores the historical error field as `NOT_ANALYSED` (`-1000`).
 - XGP identity/deduplication is based on the saved question type + XGID, not the played-match identity hash.
 - If a checker-play XGP also contains XG's attached cube-context record, only the checker question is imported.
@@ -70,12 +70,12 @@ Only positions with zero correct and zero incorrect answers are included. Review
 
 ### Folder
 
-Source folders under `imports/` are exposed as hierarchical Sort filters.
+Source folders under `positions/` are exposed as hierarchical Sort filters.
 
 - Parent folders include all descendant folders
 - Multiple folder selections are combined with OR
 - Folder filters are combined with Review/Unanswered/New and decision/match-type filters using AND
-- Files directly under `imports/` are shown as `Unfiled`
+- Files directly under `positions/` are shown as `Unfiled`
 
 ### New
 
@@ -195,3 +195,5 @@ Cross-engine compatibility: Firefox and WebKit (Playwright engine builds, not ph
 ### Final acceptance baseline
 
 Workflow #394 (2026-12-11) passed all release gates and deployed successfully. Local Chromium timings: cold 130 ms, warm 62 ms, CHECK 48 ms, SKIP 38 ms, 50,000-row decode 57 ms, stress filter/sort/count 123 ms; zero warm index requests. Full data validation reported 4,529 positions, 25,806 candidate boards, 34,864 unique SVGs, zero structural errors and one known repeated-identity review note. All 50 agreed improvement items are closed within scope. The compatibility datasets and historic persisted filter keys remain intentional. The existing push and daily scheduled workflow remains the release gate. See `IMPROVEMENTS.md` for the final disposition, baseline, limitations and maintenance policy.
+
+Source root migration (2026-12-11): `imports/` was renamed to `positions/` without changing any source-relative path or binary source. The migration parent is recorded in `scripts/build.py` so Git upload/update timestamps are preserved. The one-time CI comparison checks every generated row (except clock-dependent `isNew`) against the pre-rename dataset. Study keys and storage names are unchanged.

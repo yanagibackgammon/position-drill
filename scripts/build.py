@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the static backgammon drill database from XG/XGP files anywhere under imports/."""
+"""Build the static backgammon drill database from XG/XGP files anywhere under positions/."""
 
 from __future__ import annotations
 
@@ -36,7 +36,10 @@ from scripts.frontend import write_frontend  # noqa: E402
 from scripts.quality import QualityAudit, valid_board, reverse_board  # noqa: E402
 from scripts.render_cache import RenderCache  # noqa: E402
 
-IMPORTS_DIR = ROOT / "imports"
+POSITIONS_DIR = ROOT / "positions"
+# Parent of the directory-only migration. Preserve the exact previous
+# git-log upload date for files moved in that commit, not the rename date.
+POSITIONS_RENAME_PARENT = "65f9456ded99f0bf65fbeb15a22f348554b34e22"
 DIST_DIR = ROOT / "dist"
 BOARD_DIR = DIST_DIR / "assets" / "boards"
 DATA_DIR = DIST_DIR / "data"
@@ -56,7 +59,7 @@ def imported_source_files() -> list[Path]:
     return sorted(
         (
             path
-            for path in IMPORTS_DIR.rglob("*")
+            for path in POSITIONS_DIR.rglob("*")
             if path.is_file() and path.suffix.casefold() in SUPPORTED_XG_SUFFIXES
         ),
         key=lambda path: path.as_posix().casefold(),
@@ -70,12 +73,12 @@ def is_xgp_source(source: Path) -> bool:
 def source_location_fields(source: Path) -> dict[str, str]:
     """Return stable import-relative source location metadata.
 
-    Position Drill accepts XG/XGP files recursively below imports/.  Keep both
+    Position Drill accepts XG/XGP files recursively below positions/.  Keep both
     the basename and relative folder/path so the browser can filter questions
     by source folder without exposing repository-internal absolute paths.
     """
     try:
-        relative = source.relative_to(IMPORTS_DIR)
+        relative = source.relative_to(POSITIONS_DIR)
     except ValueError:
         relative = Path(source.name)
 
@@ -126,50 +129,50 @@ def xgp_identity(decisions: list[Any]) -> str:
 
 
 def source_uploaded_at(source: Path) -> str:
-    """Return the latest Git commit time touching *source*.
+    """Latest actual source upload/update, excluding the root-folder migration.
 
-    New is based on when the XG file was most recently uploaded/updated in this
-    repository.  A simple ``git log -1`` is reliable for binary XG files and
-    avoids rename/history reconstruction failures.
-
-    If Git metadata is unexpectedly unavailable, use build time rather than
-    silently excluding the file from New.
+    Before the migration, dates used git log -1 on imports/<relative path>.
+    A file whose most recent positions/ commit is the directory-only move
+    retains that exact historical lookup. Later additions/edits use their
+    own commit date normally, without an expensive rename-history scan.
     """
     try:
         relative = source.relative_to(ROOT).as_posix()
     except ValueError:
         return datetime.now(UTC).isoformat()
 
-    try:
-        result = subprocess.run(
-            [
-                "git",
-                "-C",
-                str(ROOT),
-                "log",
-                "-1",
-                "--format=%cI",
-                "--",
-                relative,
-            ],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-    except (OSError, subprocess.SubprocessError):
-        result = None
+    def git_date(path: str, revision: str | None = None) -> str:
+        command = ["git", "-C", str(ROOT), "log", "-1", "--format=%H%x09%P%x09%cI"]
+        if revision:
+            command.append(revision)
+        command.extend(["--", path])
+        try:
+            result = subprocess.run(command, check=False, capture_output=True,
+                                    text=True, timeout=10)
+            if result.returncode == 0:
+                return result.stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return ""
 
-    if result is not None and result.returncode == 0:
-        timestamps = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-        if timestamps:
-            return timestamps[0]
+    entry = git_date(relative)
+    if entry:
+        fields = entry.split("\t")
+        if len(fields) == 3:
+            _, parents, timestamp = fields
+            if relative.startswith("positions/") and parents.split() == [POSITIONS_RENAME_PARENT]:
+                legacy_path = "imports/" + relative.removeprefix("positions/")
+                legacy = git_date(legacy_path, POSITIONS_RENAME_PARENT).split("\t")
+                if len(legacy) == 3 and legacy[2]:
+                    return legacy[2]
+                # Do not silently reset a migrated source to New if its
+                # historical date is unexpectedly unavailable.
+                raise RuntimeError(f"Historical upload date unavailable for {relative}")
+            if timestamp:
+                return timestamp
 
     fallback = datetime.now(UTC).isoformat()
-    print(
-        f"WARNING: Git upload time unavailable for {source.name}; "
-        f"using build time {fallback}"
-    )
+    print(f"WARNING: Git upload time unavailable for {source.name}; using build time {fallback}")
     return fallback
 
 
@@ -1404,7 +1407,7 @@ def build() -> None:
             match = xgread.read(source)
             all_decisions = list(match.decisions())
         except Exception as error:
-            raise RuntimeError(f"Unable to parse source {source.relative_to(IMPORTS_DIR)}: {type(error).__name__}") from error
+            raise RuntimeError(f"Unable to parse source {source.relative_to(POSITIONS_DIR)}: {type(error).__name__}") from error
         audit.stats["sources_parsed"] += 1
         standalone = is_xgp_source(source)
         audit.stats["standalone_sources" if standalone else "match_sources"] += 1
