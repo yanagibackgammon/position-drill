@@ -92,3 +92,7 @@ a:focus-visible,
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Long primary type labels may wrap on small screens without changing the
+   existing three-column button layout or type scale. */
+.sort-mode-button[data-game-phase] { white-space: normal; overflow-wrap: anywhere; }

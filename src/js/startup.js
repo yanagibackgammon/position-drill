@@ -36,6 +36,9 @@ async function start() {
     state.filters.unanswered = false;
     state.filters.new = false;
   }
+  // Migrate only the sort/filter preferences, never study history. Persist
+  // a formerly selected Closeout as Blitz so a reload cannot lose it.
+  if (Array.isArray(settings.gamePhaseFilters) && settings.gamePhaseFilters.includes("closeout")) saveSettings();
   syncKindButtons();
   syncMatchTypeButtons();
   syncSortModeButtons();

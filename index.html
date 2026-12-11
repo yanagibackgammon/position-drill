@@ -180,18 +180,18 @@
           <div class="sort-section-body">
             <div class="sort-mode-row" role="group" aria-label="Position types: opening, racing and bearing off">
               <button type="button" class="sort-mode-button" data-game-phase="opening" aria-pressed="false">Opening</button>
-              <button type="button" class="sort-mode-button" data-game-phase="race" aria-pressed="false">Race</button>
-              <button type="button" class="sort-mode-button" data-game-phase="bearoff" aria-pressed="false" title="At least one player has all remaining checkers in their home board">Bear-off</button>
+              <button type="button" class="sort-mode-button" data-game-phase="race" aria-pressed="false" title="No contact; neither side is ready to bear off">Race</button>
+              <button type="button" class="sort-mode-button" data-game-phase="bearoff" aria-pressed="false" title="No contact; at least one player can bear off">Bear-off</button>
             </div>
             <div class="sort-mode-row" role="group" aria-label="Position types: holding games, backgames and primes">
-              <button type="button" class="sort-mode-button" data-game-phase="holding" aria-pressed="false" title="A defensive anchor with a racing deficit">Holding Game</button>
+              <button type="button" class="sort-mode-button" data-game-phase="holding" aria-pressed="false" title="An anchor-based defensive game, including mutual holding">Holding Game</button>
               <button type="button" class="sort-mode-button" data-game-phase="backgame" aria-pressed="false">Backgame</button>
               <button type="button" class="sort-mode-button" data-game-phase="prime" aria-pressed="false">Prime</button>
             </div>
-            <div class="sort-mode-row" role="group" aria-label="Position types: blitzes, closeouts and late contact">
-              <button type="button" class="sort-mode-button" data-game-phase="blitz" aria-pressed="false">Blitz</button>
-              <button type="button" class="sort-mode-button" data-game-phase="closeout" aria-pressed="false" title="A closed home board with an opposing checker on the bar">Closeout</button>
-              <button type="button" class="sort-mode-button" data-game-phase="late-contact" aria-pressed="false" title="Contact remains after bearing off has begun">Late Contact</button>
+            <div class="sort-mode-row" role="group" aria-label="Position types: blitzes, late contact and general contact">
+              <button type="button" class="sort-mode-button" data-game-phase="blitz" aria-pressed="false" title="Attacking positions, including closeouts">Blitz</button>
+              <button type="button" class="sort-mode-button" data-game-phase="late-contact" aria-pressed="false" title="Contact remains when at least one player can bear off or has borne off">Late Contact</button>
+              <button type="button" class="sort-mode-button" data-game-phase="general-contact" aria-pressed="false" title="Other contact positions">General Contact</button>
             </div>
           </div>
         </details>

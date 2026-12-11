@@ -48,7 +48,7 @@ function similarityFeatures(position) {
   const dice=Array.isArray(position.diceValues) && position.diceValues.length===2 &&
     position.diceValues.every(n=>Number.isInteger(n)&&n>=1&&n<=6)
     ? position.diceValues.slice().sort((a,b)=>a-b):null;
-  const features={kind,sides,phase:classifyGamePhases(position),type,away,
+  const features={kind,sides,phase:classifyPositionFeatures(position),type,away,
     cube:Number.isFinite(cubeValue)&&cubeValue>0?Math.log2(cubeValue):null,
     owner,crawford:!!position.isCrawford,postCrawford:!!position.isPostCrawford,dice};
   similarFeatureCache.set(position,features);

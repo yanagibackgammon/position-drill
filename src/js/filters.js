@@ -115,17 +115,17 @@ function matchesErrorThreshold(position, threshold = state.errorThreshold) {
   return Number.isFinite(loss) && loss >= 0 && loss + 1e-12 >= threshold / 1000;
 }
 
-// Classify the original question board, not a selected answer.  Both colours
-// are evaluated in their own 1..24 coordinate system; the labels are nonexclusive.
-function classifyGamePhases(position) {
-  if (!position || typeof position !== "object") return [];
+// Extract features from the original question, not a selected answer.
+// Both colours are evaluated in their own 1..24 coordinate system.
+function analyzePositionStructure(position) {
+  if (!position || typeof position !== "object") return null;
   const cached = gamePhaseCache.get(position);
   if (cached) return cached;
   const board = position.decisionKind === "take" && Array.isArray(position.quizPosition)
     ? position.quizPosition : position.position;
   if (!Array.isArray(board) || board.length !== 26 ||
       !board.every(n => Number.isInteger(n) && Math.abs(n) <= 15) ||
-      board[0] > 0 || board[25] < 0) return [];
+      board[0] > 0 || board[25] < 0) return null;
   const sides = [1, -1].map(sign => {
     const points = Array.from({length:25}, (_, p) =>
       p === 0 ? 0 : Math.max(0, sign * board[sign === 1 ? p : 25 - p]));
@@ -139,10 +139,11 @@ function classifyGamePhases(position) {
       homeCount:home.reduce((sum,n) => sum+n,0),
       backAnchors:points.slice(19,25).filter(n => n >= 2).length,
       holdingAnchors:points.slice(18,25).filter(n => n >= 2).length,
+      advancedAnchors:points.slice(18,23).filter(n => n >= 2).length,
       rear:bar ? 25 : points.findLastIndex(n => n > 0)};
   });
   const [black, white] = sides;
-  if (sides.some(s => s.count <= 0 || s.count > 15)) return [];
+  if (sides.some(s => s.count <= 0 || s.count > 15)) return null;
   const race = black.bar === 0 && white.bar === 0 && black.rear + white.rear < 25;
   const tags = new Set();
   if (race) tags.add("race");
@@ -193,13 +194,48 @@ function classifyGamePhases(position) {
         enemy.backAnchors===0) tags.add("blitz");
     if (enemy.bar>0 && side.homeMade===6) tags.add("closeout");
   }
-  const result = GAME_PHASES.filter(tag => tags.has(tag));
+  // Keep the old independent tags for Similar. In the primary classifier,
+  // reciprocal advanced anchors also qualify as a mutual holding game even
+  // with a small pip difference. Deep starting anchors alone do not.
+  const features = POSITION_FEATURE_TAGS.filter(tag => tags.has(tag));
+  const mutualHolding = !race && sides.every(s => s.bar === 0 &&
+    s.holdingAnchors === 1 && s.advancedAnchors === 1);
+  const bearoffReady = sides.some(s => s.outside === 0);
+  const lateContact = !race && sides.some(s => s.outside === 0 || s.off > 0);
+  // A single, exhaustive primary type, using the agreed priority.
+  const primary = race ? (bearoffReady ? "bearoff" : "race") :
+    lateContact ? "late-contact" :
+    tags.has("opening") ? "opening" :
+    tags.has("backgame") ? "backgame" :
+    (tags.has("blitz") || tags.has("closeout")) ? "blitz" :
+    tags.has("prime") ? "prime" :
+    (tags.has("holding") || mutualHolding) ? "holding" : "general-contact";
+  const result = {features, primary, mutualHolding};
   gamePhaseCache.set(position,result);
   return result;
 }
 
+function classifyPositionFeatures(position) {
+  return analyzePositionStructure(position)?.features || [];
+}
+
+function primaryPositionType(position) {
+  return analyzePositionStructure(position)?.primary || null;
+}
+
+// Keep the historical array-returning API for callers/tests. A valid board
+// now has exactly one user-visible classification.
+function classifyGamePhases(position) {
+  const primary = primaryPositionType(position);
+  return primary ? [primary] : [];
+}
+
 function normalizeGamePhaseFilters(value) {
-  return Array.isArray(value) ? GAME_PHASES.filter(tag => value.includes(tag)) : [];
+  if (!Array.isArray(value)) return [];
+  // Old Closeout selections map to their successor Blitz; all other saved
+  // selections keep their existing identifiers and the new primary meaning.
+  const selected = new Set(value.map(tag => tag === "closeout" ? "blitz" : tag));
+  return GAME_PHASES.filter(tag => selected.has(tag));
 }
 
 function positionMatchesStaticFilters(position, kind) {
@@ -207,7 +243,7 @@ function positionMatchesStaticFilters(position, kind) {
   if (kind !== "all" && decisionKind(position) !== kind) return false;
   if (state.folderFilters.length && !folderFilterMatches(position)) return false;
   if (state.matchType !== "all" && positionMatchType(position) !== state.matchType) return false;
-  if (state.gamePhaseFilters.length && !classifyGamePhases(position).some(tag => state.gamePhaseFilters.includes(tag))) return false;
+  if (state.gamePhaseFilters.length && !state.gamePhaseFilters.includes(primaryPositionType(position))) return false;
   return true;
 }
 

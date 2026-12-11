@@ -94,19 +94,20 @@ Exactly one of `Error ≥ 20`, `Error ≥ 50` (default), or `Error ≥ 100` is s
 
 ### Position Type
 
-The nine position-type buttons (Opening, Race, Bear-off, Holding Game, Backgame, Prime, Blitz, Closeout, Late Contact) are independent tags on the original question board. No selection means all position types; multiple selections use OR, while other active filters use AND. Choices persist in browser settings. Both colours are evaluated symmetrically, independent of scores and cube value.
+Every valid original question board has exactly one primary type. The nine buttons are Opening, Race, Bear-off, Holding Game, Backgame, Prime, Blitz, Late Contact and General Contact. Multiple selections use OR across disjoint types; other filters use AND. No selection means all types. The classification uses both colours symmetrically, including the original responder-view board for Take/Pass.
 
-- Race: neither side on the bar and the rearmost checkers have passed each other.
-- Bear-off: at least one side has no checkers outside its own home board, including the bar.
-- Late Contact: contact remains and at least one checker has been borne off.
-- Closeout: a full six-point home board with an opponent checker on the bar.
-- Opening: first six recorded match events; standalone XGP uses conservative near-start distance (absolute signed point difference ≤12, both pip counts 137–167, no bar or borne-off checkers).
-- Holding Game: exactly one anchor on own 18–24, no own bar checker and at least 10 pips behind.
-- Backgame: two or more anchors on own 19–24, at least 30 pips behind and pip count ≥125% of opponent's.
-- Prime: at least four consecutive made points with an opponent checker behind within six points (or on bar within reach).
-- Blitz: opponent on bar, no own bar checker, at least three made home points and eight home checkers, opponent has no anchor in that home board.
+Priority (first matching condition wins):
 
-Opening (especially XGP), Holding Game, Backgame, Prime and Blitz are conservative structural heuristics, not a definitive reading of strategic intent. Invalid boards do not receive tags.
+1. No contact: Bear-off if at least one player has every remaining checker in their home board; otherwise Race.
+2. Late Contact: contact remains and at least one player can bear off or has borne off.
+3. Opening: first six match events, or conservative near-start standalone XGP (signed board difference ≤12, both pips 137–167, no bar or borne-off checkers).
+4. Backgame: two or more deep anchors (own 19–24), at least 30 pips behind and pip count ≥125% of opponent's.
+5. Blitz: opponent on bar, no own bar, at least three made home points, eight home checkers and no opponent home-board anchor; also any closeout with six home points and an opposing checker on the bar.
+6. Prime: at least four consecutive made points with an opponent checker trapped behind within six points (or on the bar within reach).
+7. Holding Game: exactly one anchor on own 18–24, no own bar and at least 10 pips behind; also mutual holding when both sides have one advanced anchor (own 18–22) and neither is on the bar.
+8. General Contact: all remaining valid contact boards.
+
+These are deterministic structural heuristics, not definitive strategic intent. The historical independent feature tags (including Closeout and overlapping Race/Bear-off) remain internal for Similar; the primary filter never uses them as multiple classifications. Existing Closeout filter preferences migrate to Blitz. No study-record or position identifiers change. CI audits every published question, reports old overlap counts, new primary counts by decision type, and sample IDs, and blocks release if any valid question lacks a unique primary type.
 
 ## Progress persistence
 
@@ -182,7 +183,7 @@ Public data compatibility files remain intentionally until mixed-version behavio
 
 ### Data quality gate
 
-`scripts/quality.py` audits generated positions, content-addressed SVG references, candidate ranks and equity differences, PIP counts, and Take/Pass orientation. Every compact question plus its analysis chunk must reconstruct the original row exactly. Definite structural failures stop publication so the previous Pages release remains available; uncertain source semantics (e.g. unmatched recorded move replay, probability vector anomalies, repeated historical XGIDs) are counted separately in CI logs and are not silently deleted. The game-phase tags remain structural heuristics, not definitive strategic classifications.
+`scripts/quality.py` audits generated positions, content-addressed SVG references, candidate ranks and equity differences, PIP counts, and Take/Pass orientation. Every compact question plus its analysis chunk must reconstruct the original row exactly. Definite structural failures stop publication so the previous Pages release remains available; uncertain source semantics (e.g. unmatched recorded move replay, probability vector anomalies, repeated historical XGIDs) are counted separately in CI logs and are not silently deleted. Primary types and internal feature tags remain structural heuristics, not definitive strategic classifications.
 
 ### Interaction and accessibility
 

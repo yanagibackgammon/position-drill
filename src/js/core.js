@@ -19,7 +19,7 @@ const MANIFEST_URL = `${POSITIONS_ROOT}data/manifest.json`;
 const ANALYSIS_CACHE_LIMIT = 16;
 const STORAGE_KEY = "yanagi-backgammon-quiz-progress-v1";
 const SETTINGS_KEY = "yanagi-backgammon-quiz-settings-v1";
-const FILTER_MODE_VERSION = 5;
+const FILTER_MODE_VERSION = 6;
 const ROOT_FOLDER_FILTER = "__root__";
 const DAILY_STORAGE_KEY = "yanagi-backgammon-quiz-daily-v1";
 const SYNC_INTERVAL_MS = 5 * 60 * 1000;
@@ -61,7 +61,10 @@ const SORT_MODE_ORDER = ["random", "filename", "added", "similar"];
 const SORT_DIRECTION_ORDER = ["desc", "asc"];
 const ERROR_THRESHOLDS = [20, 50, 100];
 const DEFAULT_ERROR_THRESHOLD = 50;
-const GAME_PHASES = Object.freeze(["opening","race","bearoff","holding","backgame","prime","blitz","closeout","late-contact"]);
+// User-facing primary types are mutually exclusive. The historical feature
+// tags remain independent for Similar and diagnostic comparisons.
+const GAME_PHASES = Object.freeze(["opening","race","bearoff","holding","backgame","prime","blitz","late-contact","general-contact"]);
+const POSITION_FEATURE_TAGS = Object.freeze(["opening","race","bearoff","holding","backgame","prime","blitz","closeout","late-contact"]);
 const gamePhaseCache = new WeakMap();
 
 const state = {

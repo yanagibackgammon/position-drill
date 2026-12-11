@@ -84,6 +84,11 @@ class UIContractTests(unittest.TestCase):
     def test_review_and_position_type_wording(self):
         self.assertIn('title="More incorrect answers than correct ones"', INDEX)
         self.assertIn('>Holding Game</button>', INDEX)
+        self.assertEqual(re.findall(r'data-game-phase="([^"]+)"', INDEX), [
+            "opening", "race", "bearoff", "holding", "backgame", "prime",
+            "blitz", "late-contact", "general-contact",
+        ])
+        self.assertNotIn('data-game-phase="closeout"', INDEX)
         self.assertFalse((ROOT / "guide.html").exists())
 
     def test_sort_buttons_are_english_and_random_is_first(self):

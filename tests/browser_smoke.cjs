@@ -291,6 +291,49 @@ async function main() {
     assert.notEqual(await page.evaluate(()=>state.current.id),await page.evaluate(()=>state.similarAnchorId));
     await page.evaluate(()=>setSortMode("random"));
     await ready(page);
+    // Audit the complete real corpus: exclusive primary types, historical
+    // overlaps and new distribution, without changing a single study record.
+    const phaseAudit = await page.evaluate(()=>{
+      const counts=Object.fromEntries(GAME_PHASES.map(tag=>[tag,0]));
+      const old=Object.fromEntries(POSITION_FEATURE_TAGS.map(tag=>[tag,0]));
+      const overlaps={raceBearoff:0,blitzCloseout:0,primeCloseout:0,unclassified:0,multiple:0};
+      const byKind={};
+      const examples={};
+      let invalid=0;
+      for(const p of state.positions){
+        const features=classifyPositionFeatures(p), primary=primaryPositionType(p);
+        if(!primary || !(primary in counts) || classifyGamePhases(p).length!==1){invalid++;continue;}
+        counts[primary]++;
+        const kind=decisionKind(p);
+        byKind[kind] ||= Object.fromEntries(GAME_PHASES.map(tag=>[tag,0]));
+        byKind[kind][primary]++;
+        examples[primary] ||= [];
+        if(examples[primary].length<3)examples[primary].push({id:p.id,source:p.sourcePath,game:p.gameNumber,move:p.moveNumber});
+        for(const tag of features)old[tag]++;
+        if(!features.length)overlaps.unclassified++;
+        if(features.length>1)overlaps.multiple++;
+        if(features.includes("race")&&features.includes("bearoff"))overlaps.raceBearoff++;
+        if(features.includes("blitz")&&features.includes("closeout"))overlaps.blitzCloseout++;
+        if(features.includes("prime")&&features.includes("closeout"))overlaps.primeCloseout++;
+      }
+      return {total:state.positions.length,invalid,counts,old,overlaps,byKind,examples};
+    });
+    assert.equal(phaseAudit.invalid,0,"every real question must have one valid primary type");
+    assert.equal(Object.values(phaseAudit.counts).reduce((a,b)=>a+b,0),phaseAudit.total);
+    metrics.positionTypes=phaseAudit;
+    console.log("Position Type audit: "+JSON.stringify(phaseAudit));
+    // Check that choosing multiple types adds their disjoint counts.
+    await page.locator("#sort-button").click();
+    await page.locator('[data-sort-section="phase"] summary').click();
+    await page.locator('[data-game-phase="race"]').click();
+    const raceCount=await page.evaluate(()=>activePool().length);
+    await page.locator('[data-game-phase="bearoff"]').click();
+    const combined=await page.evaluate(()=>activePool().length);
+    await page.locator('[data-game-phase="race"]').click();
+    assert.equal(combined,raceCount+await page.evaluate(()=>activePool().length));
+    await page.locator('[data-game-phase="bearoff"]').click();
+    await page.keyboard.press("Escape");
+    await ready(page);
     // Stress only the actual compact decoder, without altering study state.
     const stress = await page.evaluate(async () => {
       const raw = await (await fetch(INDEX_URL)).json();

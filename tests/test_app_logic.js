@@ -1329,7 +1329,7 @@ run("Unanswered uses zero records, combines with New and minimum error, and excl
   assert.equal(evaluate("state.filters.unanswered"), false);
 });
 
-run("Game phases classify both sides, preserve contact and reject invalid boards", () => {
+run("Similar retains historical overlapping structural tags, colour symmetry and invalid-board rejection", () => {
   const board = (black, white, blackBar=0, whiteBar=0) => {
     const p = Array(26).fill(0);
     p[25]=blackBar; p[0]=-whiteBar;
@@ -1342,11 +1342,11 @@ run("Game phases classify both sides, preserve contact and reject invalid boards
   };
   const check = (name, points, expected, absent=[],extra={}) => {
     context.phaseFixture={position:points, ...extra};
-    const result=Array.from(evaluate("classifyGamePhases(phaseFixture)"));
+    const result=Array.from(evaluate("classifyPositionFeatures(phaseFixture)"));
     for(const tag of expected) assert.ok(result.includes(tag), name+" missing "+tag+" ("+result+")");
     for(const tag of absent) assert.ok(!result.includes(tag), name+" unexpected "+tag);
     context.phaseFixture={position:points.slice().reverse().map(n=>-n), ...extra};
-    assert.deepEqual(Array.from(evaluate("classifyGamePhases(phaseFixture)")),result,name+" mirror");
+    assert.deepEqual(Array.from(evaluate("classifyPositionFeatures(phaseFixture)")),result,name+" mirror");
   };
   check("race",board([[8,15]],[[9,15]]),["race"],["bearoff","late-contact"]);
   check("bear-off",board([[6,14]],[[8,15]]),["race","bearoff"],["late-contact"]);
@@ -1362,9 +1362,43 @@ run("Game phases classify both sides, preserve contact and reject invalid boards
   check("opening standalone",start,["opening"],["race"],{classification:"Position"});
   check("late event",start,[],["opening"],{moveNumber:7});
   context.phaseFixture={position:[0]};
-  assert.deepEqual(Array.from(evaluate("classifyGamePhases(phaseFixture)")),[]);
+  assert.deepEqual(Array.from(evaluate("classifyPositionFeatures(phaseFixture)")),[]);
   context.phaseFixture={decisionKind:"take",position:start,quizPosition:board([[6,15]],[[8,15]])};
-  assert.deepEqual(Array.from(evaluate("classifyGamePhases(phaseFixture)")),["race","bearoff"]);
+  assert.deepEqual(Array.from(evaluate("classifyPositionFeatures(phaseFixture)")),["race","bearoff"]);
+});
+
+run("Primary Position Type: exhaustive, exclusive and colour symmetric", () => {
+  const board=(black,white,bBar=0,wBar=0)=>{
+    const p=Array(26).fill(0);p[25]=bBar;p[0]=-wBar;
+    for(const [point,count] of black)p[point]=count;
+    for(const [point,count] of white){assert.equal(p[25-point],0,"fixture overlap");p[25-point]=-count;}
+    return p;
+  };
+  const check=(name,points,expected,extra={})=>{
+    context.primaryFixture={position:points,...extra};
+    assert.deepEqual(Array.from(evaluate("classifyGamePhases(primaryFixture)")),[expected],name);
+    assert.equal(evaluate("primaryPositionType(primaryFixture)"),expected,name);
+    context.primaryFixture={position:points.slice().reverse().map(n=>-n),...extra};
+    assert.equal(evaluate("primaryPositionType(primaryFixture)"),expected,name+" mirror");
+  };
+  check("race",board([[8,15]],[[9,15]]),"race");
+  check("bear-off not race",board([[6,14]],[[8,15]]),"bearoff");
+  check("contact with bear-off ready before any off",board([[6,15]],[[21,2],[1,13]]),"late-contact");
+  check("contact after bearing off",board([[8,14]],[[20,2],[1,13]]),"late-contact");
+  check("backgame",board([[23,2],[21,2],[12,11]],[[8,2],[1,13]]),"backgame");
+  check("holding",board([[20,2],[12,13]],[[8,2],[1,13]]),"holding");
+  check("mutual holding at equal pips",board([[20,2],[10,13]],[[20,2],[10,13]]),"holding");
+  check("prime",board([[4,2],[5,2],[6,2],[7,2],[12,7]],[[23,1],[8,14]]),"prime");
+  check("blitz",board([[1,2],[2,3],[3,3],[8,7]],[[8,14]],0,1),"blitz");
+  check("closeout merged with blitz",board([[1,2],[2,2],[3,2],[4,2],[5,2],[6,2],[8,3]],[[8,14]],0,1),"blitz");
+  const start=board([[24,2],[13,5],[8,3],[6,5]],[[24,2],[13,5],[8,3],[6,5]]);
+  check("opening match",start,"opening",{moveNumber:6});
+  check("opening standalone",start,"opening",{classification:"Position"});
+  check("general contact",start,"general-contact",{moveNumber:7});
+  context.primaryFixture={decisionKind:"take",position:start,quizPosition:board([[6,15]],[[8,15]])};
+  assert.equal(evaluate("primaryPositionType(primaryFixture)"),"bearoff");
+  assert.deepEqual(Array.from(evaluate("classifyGamePhases({position:[0]})")),[]);
+  assert.deepEqual(Array.from(evaluate('normalizeGamePhaseFilters(["closeout","blitz","race","unknown"])')),["race","blitz"]);
 });
 
 run("Game phase buttons allow OR selections and combine with existing filters", () => {
@@ -1390,10 +1424,14 @@ run("Game phase buttons allow OR selections and combine with existing filters", 
   const ids=()=>Array.from(evaluate("activePool().map(p=>p.id)"));
   assert.deepEqual(ids(),["o"]);
   evaluate('toggleGamePhase("race")');
-  assert.deepEqual(ids(),["r","b","o"]);
+  assert.deepEqual(ids(),["r","o"]);
   evaluate('toggleGamePhase("opening")');
+  assert.deepEqual(ids(),["r"]);
+  evaluate('toggleGamePhase("bearoff")');
   assert.deepEqual(ids(),["r","b"]);
   evaluate('toggleGamePhase("race")');
+  assert.deepEqual(ids(),["b"]);
+  evaluate('toggleGamePhase("bearoff")');
   assert.deepEqual(ids(),["r","b","o"]);
   assert.deepEqual(Array.from(evaluate('normalizeGamePhaseFilters(["race","race","unknown","opening"])')),["opening","race"]);
   assert.equal(evaluate("elements.folderModal.hidden"),false);
@@ -1539,7 +1577,7 @@ run("Position classification is invariant under a complete colour reversal", () 
   })()`);
   assert.deepEqual(Array.from(results[0]),Array.from(results[1]));
   assert.deepEqual(Array.from(results[1]),Array.from(results[2]));
-  assert.ok(results[0].includes("closeout"));
+  assert.deepEqual(Array.from(results[0]),["blitz"]);
 });
 
 run("Keyboard shortcuts do not interfere with focused controls or repeated events", () => {
