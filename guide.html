@@ -552,8 +552,8 @@
       <nav class="quick-nav" aria-label="ページ内メニュー">
         <a href="#flow">基本の流れ</a>
         <a href="#menu">メニュー</a>
-        <a href="#checker">Checker</a>
-        <a href="#cube">Double / Take</a>
+        <a href="#checker">Checker Play</a>
+        <a href="#cube">Double / Take/Pass</a>
         <a href="#info">ゲーム情報</a>
         <a href="#record">記録</a>
       </nav>
@@ -565,7 +565,7 @@
         <div class="step">
           <div class="step-no">1</div>
           <h3>条件を選ぶ</h3>
-          <p>Checker / Double / Take/Passと、マッチ形式を選択します。</p>
+          <p>Checker Play / Double Action / Take/Passと、マッチ形式を選択します。</p>
         </div>
         <div class="step">
           <div class="step-no">2</div>
@@ -636,13 +636,13 @@
         </div>
         <div class="info-card">
           <span class="tag">☰ → Position Type</span>
-          <h3>ゲーム展開</h3>
-          <p>Opening（序盤）、Race（非コンタクト）、Bear-off（ベアオフ可能）、Holding（アンカー保持）、Backgame（複数の深いアンカー）、Prime（4ポイント以上のプライム）、Blitz（攻撃局面）、Closeout（相手がバー上で自陣6ポイント完成）、Late Contact（ベアオフ開始後もコンタクト）の9種類。未選択なら全種類、複数選択ならいずれかに該当する局面を表示します。戦略的な分類は盤面に基づく厳しめの推定です。</p>
+          <h3>局面分類</h3>
+          <p>Opening（序盤）、Race（非コンタクト）、Bear-off（ベアオフ可能）、Holding Game（ホールディングゲーム）、Backgame（複数の深いアンカー）、Prime（4ポイント以上のプライム）、Blitz（攻撃局面）、Closeout（相手がバー上で自陣6ポイント完成）、Late Contact（ベアオフ開始後もコンタクト）の9種類。未選択なら全種類、複数選択ならいずれかに該当する局面を表示します。戦略的な分類は盤面に基づく厳しめの推定です。</p>
         </div>
         <div class="info-card">
           <span class="tag gold">SORT</span>
-          <h3>並び順 / Review / Unanswered / New / Error / ゲーム展開 / フォルダ</h3>
-          <p>上部メニューの☰から並び順と絞り込みを開きます。Sort（並び順）・Study Status（学習状況）・Error（エラー）・Position Type（ゲーム展開）・Folders（フォルダ）は初期状態で折りたたまれており、各見出しをタップして開閉できます。見出しの右側に選択状況が表示されます。メニューを開き直すと全項目が折りたたまれますが、選択条件は維持されます。並び順は左からRandom（ランダム・初期値）、Filename（ファイル名）、Date Added（追加日）の3つで、1つだけ選択できます。FilenameとDate Addedは、選択中のボタンを押すたびに「↓ 降順 ↔ ↑ 昇順」を切り替えます。最初に選択したときは降順です。Study StatusではReview・Unanswered・Newを横並びのボタンで選択します。ALL・各フォルダには対象ポジション数が表示されます。ReviewまたはUnansweredはNew・Error・ゲーム展開と組み合わせて指定でき、フォルダは複数選択できます。親フォルダを選ぶと配下のサブフォルダもまとめて出題対象になります。</p>
+          <h3>並び順 / Review / Unanswered / New / Error / 局面分類 / フォルダ</h3>
+          <p>上部メニューの☰から並び順と絞り込みを開きます。Sort（並び順）・Study Status（学習状況）・Error（エラー）・Position Type（局面分類）・Folders（フォルダ）は初期状態で折りたたまれており、各見出しをタップして開閉できます。見出しの右側に選択状況が表示されます。メニューを開き直すと全項目が折りたたまれますが、選択条件は維持されます。並び順は左からRandom（ランダム・初期値）、Filename（ファイル名）、Date Added（追加日）の3つで、1つだけ選択できます。FilenameとDate Addedは、選択中のボタンを押すたびに「↓ 降順 ↔ ↑ 昇順」を切り替えます。最初に選択したときは降順です。Study StatusではReview・Unanswered・Newを横並びのボタンで選択します。ALL・各フォルダには対象ポジション数が表示されます。ReviewまたはUnansweredはNew・Error・局面分類と組み合わせて指定でき、フォルダは複数選択できます。親フォルダを選ぶと配下のサブフォルダもまとめて出題対象になります。</p>
         </div>
       </div>
     </section>
@@ -669,7 +669,7 @@
     </section>
 
     <section id="cube" class="guide-section">
-      <h2>Double / Take/Pass</h2>
+      <h2>Double Action / Take/Pass</h2>
       <div class="grid-2">
         <div class="info-card">
           <span class="tag gray">Double Action</span>
@@ -677,7 +677,7 @@
           <p>No Double、Double/Take、Double/Pass、Too Good系などを比較します。CHECK後は最善アクションが暗金帯で固定表示されます。</p>
         </div>
         <div class="info-card">
-          <span class="tag gray">Take / Pass</span>
+          <span class="tag gray">Take/Pass</span>
           <h3>ダブルを受けるかを判断</h3>
           <p>TakeまたはPassを判断します。CHECK後は最善アクションが暗金帯で固定表示されます。</p>
         </div>
@@ -686,10 +686,10 @@
       <div class="answer-demo" aria-hidden="true">
         <div class="answer-row best"><span>Double/Take</span><span class="best-mark">BEST</span></div>
         <div class="answer-row"><span>No Double</span><span>-0.041</span></div>
-        <div class="answer-row"><span>Double/Pass</span><span>-0.118</span></div>
+        <div class="answer-row"><span>Double/Pass</span><span>+0.118</span></div>
       </div>
 
-      <div class="notice">Double / Take/Passでは、CHECK後もポジション図とゲーム情報は<strong>キューブを打つ前の状態</strong>で固定されます。候補をタップしても盤面・勝率等は変化しません。</div>
+      <div class="notice">Double Action / Take/Passでは、CHECK後もポジション図とゲーム情報は<strong>キューブを打つ前の状態</strong>で固定されます。候補をタップしても盤面・勝率等は変化しません。</div>
     </section>
 
     <section id="info" class="guide-section">
@@ -700,12 +700,12 @@
           <tr><th>CB</th><td>Cube。現在のキューブ値・状態を示します。</td></tr>
           <tr><th>BK / WH</th><td>黒側・白側の現在スコア。括弧内は残りポイント（away）です。</td></tr>
           <tr><th>PIP</th><td>黒側・白側のPIPカウントです。回答前はゲーム情報欄のタップで、回答後は常時、盤面左端にも表示されます。</td></tr>
-          <tr><th>W</th><td>Win。各側の勝率です。</td></tr>
-          <tr><th>GW</th><td>Gammon Win。ギャモン勝ちを含む確率表示です。</td></tr>
+          <tr><th>W</th><td>Win Probability。各側の勝率です。</td></tr>
+          <tr><th>GW</th><td>Gammon Win。ギャモン勝ち以上（バックギャモン勝ちを含む）の確率です。</td></tr>
           <tr><th>BG</th><td>Backgammon Win。バックギャモン勝ちの確率です。</td></tr>
         </tbody>
       </table>
-      <div class="notice">Double / Take/Passのゲーム情報は一律で、キューブを打つ前のNo Double状態を基準に表示します。</div>
+      <div class="notice">Double Action / Take/Passのゲーム情報は一律で、キューブを打つ前のNo Double状態を基準に表示します。</div>
     </section>
 
     <section id="record" class="guide-section">

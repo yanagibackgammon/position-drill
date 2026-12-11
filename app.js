@@ -773,7 +773,7 @@ function pipCountsFromPoints(points) {
 }
 
 function pipCounts(position) {
-  // Keep the drill owner as black/bottom.  For Take Action that means the
+  // Keep the drill owner as black/bottom.  For Take/Pass that means the
   // cube receiver/taker is black, even though the displayed state is still
   // immediately before the opponent's cube offer.
   const points = position.decisionKind === "take" && Array.isArray(position.quizPosition)
@@ -991,7 +991,7 @@ function summaryAnalysisHTML(position, selectedCandidate = null) {
       : noDoubleCandidate)
     : null;
 
-  // Black/bottom is always the drill owner. In Take Action the drill owner is
+  // Black/bottom is always the drill owner. In Take/Pass the drill owner is
   // the receiver/taker, so retain the responder-perspective scores while using
   // the pre-offer (No Double) probability vector above.
   const rawPlayerScore = isTake && position.quizPlayerScore != null
@@ -1321,7 +1321,7 @@ function selectCheckerCandidate(index) {
   const moveBoardUrl = absoluteCheckerMoveBoardUrl(candidate);
   if (moveBoardUrl) {
     elements.board.src = moveBoardUrl;
-    elements.board.alt = `${candidate.action || "Checker move"} after position`;
+    elements.board.alt = `Position after ${candidate.action || "the checker play"}`;
   } else {
     elements.board.src = absoluteBoardUrl(state.current, { showPip: true });
   }
@@ -1851,7 +1851,7 @@ function positionFolderModalBelowMenu() {
 function setFolderModalOpenState(open) {
   elements.sortButton?.classList.toggle("is-open", open);
   elements.sortButton?.setAttribute("aria-expanded", String(open));
-  elements.sortButton?.setAttribute("aria-label", open ? "Close sort menu" : "Open sort menu");
+  elements.sortButton?.setAttribute("aria-label", open ? "Close sort and filter menu" : "Open sort and filter menu");
 }
 
 function openFolderModal() {
@@ -2085,7 +2085,7 @@ async function start() {
     console.error(error);
     elements.card.hidden = true;
     elements.empty.hidden = false;
-    elements.empty.innerHTML = "<strong>Unable to load position data.</strong><span>Check the GitHub Pages deployment and build status for the positions repository.</span>";
+    elements.empty.innerHTML = "<strong>Unable to load position data.</strong><span>Please try again later or check the Position Drill deployment status.</span>";
   }
 
   window.setInterval(refreshPositionsSilently, SYNC_INTERVAL_MS);

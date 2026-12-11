@@ -75,6 +75,12 @@ class UIContractTests(unittest.TestCase):
             self.assertNotIn(f'id="sort-{key}-count"', INDEX)
         self.assertIn('id="sort-all-count"', INDEX)
 
+    def test_review_and_position_type_wording(self):
+        self.assertIn('title="More incorrect answers than correct ones"', INDEX)
+        self.assertIn('>Holding Game</button>', INDEX)
+        self.assertIn("Holding Game（", GUIDE)
+        self.assertIn("Position Type（局面分類）", GUIDE)
+
     def test_sort_buttons_are_english_and_random_is_first(self):
         buttons = re.findall(r'<button[^>]*data-sort-mode="([^"]+)"[^>]*aria-pressed="([^"]+)"[^>]*>([^<]+)</button>', INDEX)
         self.assertEqual(buttons, [

@@ -51,7 +51,7 @@
           </button>
         </div>
 
-        <button id="sort-button" type="button" class="menu-bar-cell sort-button" aria-haspopup="dialog" aria-controls="folder-modal" aria-expanded="false" aria-label="Open sort menu"><span class="menu-toggle-icon" aria-hidden="true"><i></i><i></i><i></i></span></button>
+        <button id="sort-button" type="button" class="menu-bar-cell sort-button" aria-haspopup="dialog" aria-controls="folder-modal" aria-expanded="false" aria-label="Open sort and filter menu"><span class="menu-toggle-icon" aria-hidden="true"><i></i><i></i><i></i></span></button>
       </div>
     </section>
 
@@ -111,7 +111,7 @@
     </div>
   </main>
 
-  <div id="folder-modal" class="folder-modal" role="dialog" aria-modal="true" aria-label="Sort positions" hidden>
+  <div id="folder-modal" class="folder-modal" role="dialog" aria-modal="true" aria-label="Sort and filter positions" hidden>
     <div class="folder-modal-panel">
       <div class="sort-modal-filters">
         <div class="sort-all-option" aria-label="All positions">
@@ -138,10 +138,10 @@
           </summary>
           <div class="sort-section-body">
             <div class="sort-mode-row" role="group" aria-label="Study status">
-              <button type="button" class="sort-mode-button study-status-button" data-filter="task" aria-pressed="false" aria-label="Review filter: off" title="More incorrect than correct answers">
+              <button type="button" class="sort-mode-button study-status-button" data-filter="task" aria-pressed="false" aria-label="Review filter: off" title="More incorrect answers than correct ones">
                 <span class="filter-label">Review</span>
               </button>
-              <button type="button" class="sort-mode-button study-status-button" data-filter="unanswered" aria-pressed="false" aria-label="Unanswered filter: off" title="Never answered">
+              <button type="button" class="sort-mode-button study-status-button" data-filter="unanswered" aria-pressed="false" aria-label="Unanswered filter: off" title="No recorded answers">
                 <span class="filter-label">Unanswered</span>
               </button>
               <button type="button" class="sort-mode-button study-status-button" data-filter="new" aria-pressed="false" aria-label="New filter: off" title="Added or updated in the last 7 days">
@@ -169,20 +169,20 @@
             <span id="sort-section-phase-value" class="sort-section-value">None</span>
           </summary>
           <div class="sort-section-body">
-            <div class="sort-mode-row" role="group" aria-label="Position Type 1">
+            <div class="sort-mode-row" role="group" aria-label="Position types: opening, racing and bearing off">
               <button type="button" class="sort-mode-button" data-game-phase="opening" aria-pressed="false">Opening</button>
               <button type="button" class="sort-mode-button" data-game-phase="race" aria-pressed="false">Race</button>
-              <button type="button" class="sort-mode-button" data-game-phase="bearoff" aria-pressed="false">Bear-off</button>
+              <button type="button" class="sort-mode-button" data-game-phase="bearoff" aria-pressed="false" title="At least one player can bear off">Bear-off</button>
             </div>
-            <div class="sort-mode-row" role="group" aria-label="Position Type 2">
-              <button type="button" class="sort-mode-button" data-game-phase="holding" aria-pressed="false">Holding</button>
+            <div class="sort-mode-row" role="group" aria-label="Position types: holding games, backgames and primes">
+              <button type="button" class="sort-mode-button" data-game-phase="holding" aria-pressed="false" title="A holding-game position">Holding Game</button>
               <button type="button" class="sort-mode-button" data-game-phase="backgame" aria-pressed="false">Backgame</button>
               <button type="button" class="sort-mode-button" data-game-phase="prime" aria-pressed="false">Prime</button>
             </div>
-            <div class="sort-mode-row" role="group" aria-label="Position Type 3">
+            <div class="sort-mode-row" role="group" aria-label="Position types: blitzes, closeouts and late contact">
               <button type="button" class="sort-mode-button" data-game-phase="blitz" aria-pressed="false">Blitz</button>
-              <button type="button" class="sort-mode-button" data-game-phase="closeout" aria-pressed="false">Closeout</button>
-              <button type="button" class="sort-mode-button" data-game-phase="late-contact" aria-pressed="false">Late Contact</button>
+              <button type="button" class="sort-mode-button" data-game-phase="closeout" aria-pressed="false" title="A closed home board with an opposing checker on the bar">Closeout</button>
+              <button type="button" class="sort-mode-button" data-game-phase="late-contact" aria-pressed="false" title="Contact remains after bearing off has begun">Late Contact</button>
             </div>
           </div>
         </details>
