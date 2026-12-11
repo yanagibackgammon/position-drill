@@ -42,7 +42,7 @@ const FILTER_LABELS = {
 const KIND_ORDER = ["checker", "double", "take"];
 const MATCH_TYPE_ORDER = ["all", "point", "dmp", "unlimited"];
 const CUBE_MATCH_TYPE_ORDER = ["all", "point", "unlimited"];
-const SORT_MODE_ORDER = ["filename", "added", "random"];
+const SORT_MODE_ORDER = ["random", "filename", "added"];
 const SORT_DIRECTION_ORDER = ["desc", "asc"];
 const ERROR_THRESHOLDS = [20, 50, 100];
 const DEFAULT_ERROR_THRESHOLD = 50;
@@ -1674,10 +1674,10 @@ function updateSortModalCounts() {
 }
 
 function sortModeButtonLabel(mode, active = mode === state.sortMode) {
-  if (mode === "random") return "ランダム";
-  const prefix = mode === "filename" ? "ファイル名" : "追加日";
+  if (mode === "random") return "Random";
+  const prefix = mode === "filename" ? "Filename" : "Date Added";
   const direction = active ? state.sortDirection : "desc";
-  return `${prefix}${direction === "asc" ? "昇順" : "降順"}`;
+  return `${prefix} ${direction === "asc" ? "↑" : "↓"}`;
 }
 
 function syncSortModeButtons() {
@@ -1793,9 +1793,7 @@ function folderFilterDisplayLabel(filter) {
 function sortSectionSummaryValues() {
   const progress = ["task", "unanswered", "new"].filter(key => state.filters[key])
     .map(key => FILTER_LABELS[key]);
-  const direction = state.sortDirection === "asc" ? "↑" : "↓";
-  const order = state.sortMode === "random" ? "Random"
-    : `${state.sortMode === "filename" ? "Filename" : "Date Added"} ${direction}`;
+  const order = sortModeButtonLabel(state.sortMode);
   return {
     order,
     progress: progress.length ? progress.join(" / ") : "None",

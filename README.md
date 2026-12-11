@@ -49,9 +49,9 @@ The Sort modal has five independently expandable sections: Sort, Study Status, E
 
 The Sort modal offers exactly one active position order at a time.
 
-- `ファイル名降順 / ファイル名昇順`: selecting Filename starts descending; pressing the active button toggles descending/ascending. Positions from the same file keep Game/Move order.
-- `追加日降順 / 追加日昇順`: selecting Added Date starts newest-first; pressing the active button toggles newest-first/oldest-first.
-- `ランダム`: existing random drill order (default)
+- `Random`: existing random drill order (default, first button).
+- `Filename ↓ / Filename ↑`: selecting Filename starts descending; pressing the active button toggles descending/ascending. Positions from the same file keep Game/Move order.
+- `Date Added ↓ / Date Added ↑`: selecting Date Added starts newest-first; pressing the active button toggles newest-first/oldest-first.
 
 The selected order is persisted in browser settings and composes with all filters below.
 

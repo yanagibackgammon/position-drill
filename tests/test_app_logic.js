@@ -1211,7 +1211,7 @@ run("Sort buttons select one mode and toggle filename/added direction on repeat 
       classList:{toggle(name, active){ this.active = active; }},
       setAttribute(name, value){ this[name] = value; }
     });
-    elements.sortModeButtons = [makeSortButton("filename"), makeSortButton("added"), makeSortButton("random")];
+    elements.sortModeButtons = [makeSortButton("random"), makeSortButton("filename"), makeSortButton("added")];
     elements.folderModal.hidden = false;
     state.sortMode = "random";
     state.sortDirection = "desc";
@@ -1222,18 +1222,18 @@ run("Sort buttons select one mode and toggle filename/added direction on repeat 
   assert.equal(evaluate('state.sortDirection'), "desc");
   assert.deepEqual(
     Array.from(evaluate('elements.sortModeButtons.map(b => b.textContent)')),
-    ["ファイル名降順", "追加日降順", "ランダム"],
+    ["Random", "Filename ↓", "Date Added ↓"],
   );
   assert.deepEqual(
     Array.from(evaluate('elements.sortModeButtons.map(b => b.classList.active)')),
-    [true, false, false],
+    [false, true, false],
   );
 
   evaluate('setSortMode("filename")');
   assert.equal(evaluate('state.sortDirection'), "asc");
   assert.deepEqual(
     Array.from(evaluate('elements.sortModeButtons.map(b => b.textContent)')),
-    ["ファイル名昇順", "追加日降順", "ランダム"],
+    ["Random", "Filename ↑", "Date Added ↓"],
   );
 
   evaluate('setSortMode("filename")');
@@ -1244,19 +1244,19 @@ run("Sort buttons select one mode and toggle filename/added direction on repeat 
   assert.equal(evaluate('state.sortDirection'), "desc");
   assert.deepEqual(
     Array.from(evaluate('elements.sortModeButtons.map(b => b.textContent)')),
-    ["ファイル名降順", "追加日降順", "ランダム"],
+    ["Random", "Filename ↓", "Date Added ↓"],
   );
 
   evaluate('setSortMode("added")');
   assert.equal(evaluate('state.sortDirection'), "asc");
   assert.deepEqual(
     Array.from(evaluate('elements.sortModeButtons.map(b => b.textContent)')),
-    ["ファイル名降順", "追加日昇順", "ランダム"],
+    ["Random", "Filename ↓", "Date Added ↑"],
   );
 
   assert.deepEqual(
     Array.from(evaluate('elements.sortModeButtons.map(b => b["aria-pressed"])')),
-    ["false", "true", "false"],
+    ["false", "false", "true"],
   );
   assert.equal(evaluate('elements.folderModal.hidden'), false);
 });

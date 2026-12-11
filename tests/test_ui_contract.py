@@ -73,6 +73,14 @@ class UIContractTests(unittest.TestCase):
         for key in buttons:
             self.assertEqual(INDEX.count(f'id="sort-{key}-count"'), 1)
 
+    def test_sort_buttons_are_english_and_random_is_first(self):
+        buttons = re.findall(r'<button[^>]*data-sort-mode="([^"]+)"[^>]*aria-pressed="([^"]+)"[^>]*>([^<]+)</button>', INDEX)
+        self.assertEqual(buttons, [
+            ("random", "true", "Random"),
+            ("filename", "false", "Filename ↓"),
+            ("added", "false", "Date Added ↓"),
+        ])
+
     def test_removed_legacy_menu_classes_do_not_return(self):
         legacy = (
             "filter-tab",
