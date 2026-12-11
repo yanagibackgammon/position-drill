@@ -45,7 +45,7 @@ Cube-decision display convention:
 
 ### Order
 
-The Sort modal has five independently expandable sections: Sort, Study Status, Error, Game Phase and Folders. Study Status uses three equal-width buttons (Task, Unanswered, New) with their position counts. All are collapsed whenever the menu opens; current selections are summarized in the section headings and are not cleared by collapsing.
+The Sort modal has five independently expandable sections: Sort, Study Status, Error, Game Phase and Folders. Study Status uses three equal-width buttons (Task, Unanswered, New) without individual position counts. All are collapsed whenever the menu opens; current selections are summarized in the section headings and are not cleared by collapsing.
 
 The Sort modal offers exactly one active position order at a time.
 

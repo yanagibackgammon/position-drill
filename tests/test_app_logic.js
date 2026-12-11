@@ -1114,28 +1114,17 @@ run("Folder selection keeps the sort modal open until the hamburger/X is pressed
   assert.equal(evaluate('elements.folderModal.hidden'), false);
 });
 
-run("Sort modal exposes ALL, Task, Unanswered and New total counts", () => {
+run("Sort modal keeps the total position count", () => {
   evaluate(`
     state.positions = [
-      {id:"A",errorLoss:0.060,decisionKind:"checker",isNew:true},
-      {id:"B",errorLoss:0.060,decisionKind:"checker",isNew:false},
-      {id:"C",errorLoss:0.060,decisionKind:"double",isNew:true}
+      {id:"all-a",decisionKind:"checker"},
+      {id:"all-b",decisionKind:"double"},
+      {id:"all-c",decisionKind:"take"}
     ];
-    state.progress = {
-      [progressKey(state.positions[0])]: {correct:0, wrong:1},
-      [progressKey(state.positions[1])]: {correct:2, wrong:0},
-      [progressKey(state.positions[2])]: {correct:0, wrong:0}
-    };
     elements.sortAllCount = {textContent:""};
-    elements.sortTaskCount = {textContent:""};
-    elements.sortUnansweredCount = {textContent:""};
-    elements.sortNewCount = {textContent:""};
     updateSortModalCounts();
   `);
   assert.equal(evaluate('elements.sortAllCount.textContent'), "3");
-  assert.equal(evaluate('elements.sortTaskCount.textContent'), "1");
-  assert.equal(evaluate('elements.sortUnansweredCount.textContent'), "1");
-  assert.equal(evaluate('elements.sortNewCount.textContent'), "2");
 });
 
 run("Sort modes support filename and added-date ascending/descending order", () => {

@@ -88,9 +88,6 @@ const elements = {
   sortSectionValues: Object.fromEntries(["order", "progress", "error", "phase", "folder"].map(key =>
     [key, document.getElementById(`sort-section-${key}-value`)])),
   sortAllCount: document.getElementById("sort-all-count"),
-  sortTaskCount: document.getElementById("sort-task-count"),
-  sortUnansweredCount: document.getElementById("sort-unanswered-count"),
-  sortNewCount: document.getElementById("sort-new-count"),
   sortModeButtons: [...document.querySelectorAll("[data-sort-mode]")],
   errorThresholdButtons: [...document.querySelectorAll("[data-error-threshold]")],
   gamePhaseButtons: [...document.querySelectorAll("[data-game-phase]")],
@@ -1658,19 +1655,7 @@ function cycleSelector(selector, delta) {
 }
 
 function updateSortModalCounts() {
-  let taskCount = 0;
-  let unansweredCount = 0;
-  let newCount = 0;
-  state.positions.forEach((position) => {
-    if (isChallenge(position)) taskCount += 1;
-    if (isUnanswered(position)) unansweredCount += 1;
-    if (isNewPosition(position)) newCount += 1;
-  });
-
   if (elements.sortAllCount) elements.sortAllCount.textContent = String(state.positions.length);
-  if (elements.sortTaskCount) elements.sortTaskCount.textContent = String(taskCount);
-  if (elements.sortUnansweredCount) elements.sortUnansweredCount.textContent = String(unansweredCount);
-  if (elements.sortNewCount) elements.sortNewCount.textContent = String(newCount);
 }
 
 function sortModeButtonLabel(mode, active = mode === state.sortMode) {

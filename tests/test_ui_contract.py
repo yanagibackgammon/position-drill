@@ -71,7 +71,8 @@ class UIContractTests(unittest.TestCase):
         buttons = re.findall(r'<button[^>]*class="sort-mode-button study-status-button"[^>]*data-filter="([^"]+)"', INDEX)
         self.assertEqual(buttons, ["task", "unanswered", "new"])
         for key in buttons:
-            self.assertEqual(INDEX.count(f'id="sort-{key}-count"'), 1)
+            self.assertNotIn(f'id="sort-{key}-count"', INDEX)
+        self.assertIn('id="sort-all-count"', INDEX)
 
     def test_sort_buttons_are_english_and_random_is_first(self):
         buttons = re.findall(r'<button[^>]*data-sort-mode="([^"]+)"[^>]*aria-pressed="([^"]+)"[^>]*>([^<]+)</button>', INDEX)
