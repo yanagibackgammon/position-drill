@@ -124,26 +124,46 @@ async function recoveryTests(browser, observe) {
     await ready(retry);
     // Deliberately stall a current question's analysis while selecting another
     // decision type. Releasing it must not restore the old question.
-    await retry.evaluate(() => {analysisCache.clear(); resetCurrentSelection();});
-    let release;
+    // Intercept only one known immutable chunk. Resolve the held handler
+    // before removing routes so Playwright cannot handle the same route twice.
+    const old = await retry.evaluate(() => state.positions.find(p => p.decisionKind === "checker" && p.analysisPath && p.analysisPath !== state.current.analysisPath));
+    assert.ok(old,"expected another checker analysis chunk");
+    const oldUrl = new URL(old.analysisPath,base).href;
+    const body = await retry.evaluate(async url => (await fetch(url)).json(),oldUrl);
+    let release, intercepted, finished;
     const hold = new Promise(resolve => {release=resolve;});
-    let oldPath = null;
+    const entered = new Promise(resolve => {intercepted=resolve;});
+    const completed = new Promise(resolve => {finished=resolve;});
     const delayed = async route => {
-      if (!oldPath) oldPath=route.request().url();
-      if (route.request().url() === oldPath) await hold;
-      await route.continue();
+      intercepted();
+      try {
+        await hold;
+        await route.fulfill({json:body});
+      } finally {finished();}
     };
-    await retry.route("**/data/analysis/**",delayed);
-    await retry.evaluate(() => renderCurrent());
-    await retry.waitForFunction(() => !!state.current);
-    // Ensure a request was actually captured before switching.
-    for(let i=0;i<100&&!oldPath;i++) await new Promise(r=>setTimeout(r,10));
+    await retry.route(oldUrl,delayed,{times:1});
     try {
-      assert.ok(oldPath,"expected delayed analysis request");
+      await retry.evaluate(id => {
+        analysisCache.clear();
+        resetCurrentSelection();
+        state.current = state.positions.find(p => p.id === id);
+        renderCurrent();
+      },old.id);
+      let interceptionTimeout;
+      try {
+        await Promise.race([entered,new Promise((_,reject)=>{interceptionTimeout=setTimeout(()=>reject(new Error("Delayed request not intercepted")),5000);})]);
+      } finally {clearTimeout(interceptionTimeout);}
       await retry.evaluate(() => setKind("take"));
     } finally {release();}
-    await retry.unroute("**/data/analysis/**",delayed);
+    await completed;
+    await retry.unrouteAll({behavior:"wait"});
     await analysisReady(retry);
+    // Wait for the stale request's promise and its continuation to settle.
+    await retry.evaluate(async path => {
+      const pending = analysisCache.get(path);
+      if(pending) await pending.catch(()=>{});
+      await new Promise(resolve => setTimeout(resolve,0));
+    },old.analysisPath);
     assert.equal(await retry.evaluate(() => state.current.decisionKind),"take");
     assert.equal(await retry.evaluate(() => state.answered),false);
   } finally {await fresh.close();}

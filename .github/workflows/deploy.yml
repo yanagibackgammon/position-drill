@@ -63,7 +63,7 @@ jobs:
       - name: Install pinned browser test dependency
         run: |
           npm install --prefix "$RUNNER_TEMP/drill-browser" --no-save --ignore-scripts --no-audit --no-fund playwright@1.58.2
-          "$RUNNER_TEMP/drill-browser/node_modules/.bin/playwright" install --with-deps chromium
+          "$RUNNER_TEMP/drill-browser/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
 
       - name: Real-browser regression and performance tests
         env:
@@ -78,6 +78,9 @@ jobs:
           done
           result=0
           node tests/browser_smoke.cjs || result=$?
+          if [ "$result" -eq 0 ]; then
+            node tests/browser_compat.cjs || result=$?
+          fi
           if [ -f .browser-results/metrics.json ]; then
             printf '\n### Browser performance (local Chromium)\n\n```json\n' >> "$GITHUB_STEP_SUMMARY"
             cat .browser-results/metrics.json >> "$GITHUB_STEP_SUMMARY"

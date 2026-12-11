@@ -373,15 +373,18 @@ async function judge(result) {
   if (!state.current || !state.answered || judging || !["correct", "wrong"].includes(result)) return;
   const position = state.current;
   const epoch = questionEpoch;
+  const hadJudgeFocus = [elements.correctButton, elements.wrongButton].includes(document.activeElement);
   judging = true;
   elements.correctButton.disabled = true;
   elements.wrongButton.disabled = true;
   try {
     await persistStudyAnswer(position, result);
     if (questionEpoch === epoch && state.current === position) {
-      const hadJudgeFocus = [elements.correctButton, elements.wrongButton].includes(document.activeElement);
       selectNext();
-      if (hadJudgeFocus) elements.answerButton.focus?.({ preventScroll: true });
+      if (hadJudgeFocus && (!document.activeElement || document.activeElement === document.body ||
+          [elements.correctButton,elements.wrongButton].includes(document.activeElement))) {
+        elements.answerButton.focus?.({ preventScroll: true });
+      }
     }
     else {
       updatePositionRecord();
