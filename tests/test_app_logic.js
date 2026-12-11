@@ -1426,3 +1426,21 @@ run("Sort sections collapse without clearing selected filters and show current s
 });
 
 console.log("All app regression tests passed.");
+
+run("Sorted pool cache respects changes in membership and direction", () => {
+  evaluate('state.positions = [{id:"a",sourceFile:"game2.xg"},{id:"b",sourceFile:"game10.xg"}];');
+  const ids = (direction) => Array.from(evaluate(`orderedPositions(state.positions,"filename","${direction}").map(p=>p.id)`));
+  assert.deepEqual(ids("asc"), ["a","b"]);
+  evaluate('orderedPositions(state.positions,"filename","asc").reverse()');
+  assert.deepEqual(ids("asc"), ["a","b"]);
+  assert.deepEqual(ids("desc"), ["b","a"]);
+  evaluate('state.positions = [{id:"c",sourceFile:"game1.xg"},state.positions[0]]');
+  assert.deepEqual(ids("asc"), ["c","a"]);
+});
+run("Board preloading includes hidden question and answer variants", () => {
+  evaluate('state.dataVersion = "test"; boardPreloadCache.clear(); const preloadTestPosition = {decisionKind:"checker",quizBoardImage:"quiz.svg",boardImage:"answer.svg",candidates:[{rank:1,action:"13/8",equityLoss:0,moveBoardImage:"best.svg"}]}; preloadBoard(preloadTestPosition); preloadAnswerBoards(preloadTestPosition);');
+  assert.equal(evaluate("boardPreloadCache.size"), 3);
+  assert.equal(evaluate('boardPreloadCache.has(absoluteAssetUrl("best.svg"))'), true);
+  evaluate('preloadAnswerBoards(preloadTestPosition)');
+  assert.equal(evaluate("boardPreloadCache.size"), 3);
+});

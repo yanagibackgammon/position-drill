@@ -1738,6 +1738,14 @@ def build() -> None:
             raise FileNotFoundError(f"Required Position Drill file is missing: {filename}")
         shutil.copy2(source, DIST_DIR / filename)
 
+    # Version static assets by content rather than disabling caching on every visit.
+    index_path = DIST_DIR / "index.html"
+    index_html = index_path.read_text(encoding="utf-8")
+    for marker, filename in (("__CSS_VERSION__", "styles.css"), ("__JS_VERSION__", "app.js")):
+        version = hashlib.sha256((DIST_DIR / filename).read_bytes()).hexdigest()[:16]
+        index_html = index_html.replace(marker, version)
+    index_path.write_text(index_html, encoding="utf-8")
+
     BOARD_DIR.mkdir(parents=True, exist_ok=True)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     (DIST_DIR / ".nojekyll").write_text("", encoding="utf-8")
@@ -1970,8 +1978,18 @@ def build() -> None:
         },
         "positions": rows,
     }
+    # Exclude the build timestamp from the version so an unchanged scheduled
+    # rebuild does not evict all cached board images. Include renderer code to
+    # invalidate images if their SVG generation changes.
+    revision_payload = {"meta": {key: value for key, value in payload["meta"].items()
+                                 if key != "generatedAt"}, "positions": rows}
+    revision = hashlib.sha256(Path(__file__).read_bytes())
+    revision.update(json.dumps(revision_payload, ensure_ascii=False, separators=(",", ":"),
+                               allow_nan=False).encode("utf-8"))
+    payload["meta"]["contentVersion"] = revision.hexdigest()[:24]
     (DATA_DIR / "positions.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8"
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
+        encoding="utf-8",
     )
     dated_sources = [summary for summary in match_summaries if summary.get("sourceUploadedAt")]
     new_sources = [summary for summary in match_summaries if summary.get("isNew")]

@@ -124,7 +124,7 @@ The workflow:
 7. Uploads `dist/` as the GitHub Pages artifact
 8. Deploys GitHub Pages
 
-The app checks `data/positions.json` for updates every five minutes while open and again when the tab becomes active.
+The app checks `data/positions.json` for updates every five minutes while open and again when the tab becomes active. Requests revalidate a stable URL and concurrent refreshes are suppressed. The first data request runs alongside browser-storage restoration. CSS and JavaScript are content-versioned at build time; the compact JSON includes a content revision that stays stable across unchanged rebuilds. The current answer board and upcoming question boards are preloaded at low priority, and unchanged sorted pools reuse their ordering.
 
 ## Local checks
 

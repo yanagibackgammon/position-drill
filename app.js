@@ -9,7 +9,7 @@ const ROOT_FOLDER_FILTER = "__root__";
 const DAILY_STORAGE_KEY = "yanagi-backgammon-quiz-daily-v1";
 const SYNC_INTERVAL_MS = 5 * 60 * 1000;
 const BOARD_PRELOAD_COUNT = 3;
-const BOARD_PRELOAD_CACHE_LIMIT = 8;
+const BOARD_PRELOAD_CACHE_LIMIT = 12;
 const LOCAL_DB_NAME = "position-drill-local-v1";
 const LOCAL_DB_STORE = "records";
 const NEW_POSITION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -554,11 +554,10 @@ function sourceAddedAtMs(position) {
   return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
 }
 
+const naturalCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
 function compareNaturalText(left, right) {
-  return String(left || "").localeCompare(String(right || ""), undefined, {
-    numeric: true,
-    sensitivity: "base",
-  });
+  return naturalCollator.compare(String(left || ""), String(right || ""));
 }
 
 function comparePositionWithinSource(left, right) {
@@ -590,14 +589,21 @@ function comparePositionsByAddedDate(left, right, direction = "desc") {
   return comparePositionsByFilename(left, right, "asc");
 }
 
+let orderedPoolCache = null;
+
 function orderedPositions(pool, mode = state.sortMode, direction = state.sortDirection) {
-  if (mode === "filename") {
-    return pool.slice().sort((left, right) => comparePositionsByFilename(left, right, direction));
+  if (mode !== "filename" && mode !== "added") return pool.slice();
+  const cached = orderedPoolCache;
+  if (cached && cached.mode === mode && cached.direction === direction
+      && cached.input.length === pool.length
+      && cached.input.every((position, index) => position === pool[index])) {
+    return cached.output.slice();
   }
-  if (mode === "added") {
-    return pool.slice().sort((left, right) => comparePositionsByAddedDate(left, right, direction));
-  }
-  return pool.slice();
+  const output = pool.slice().sort(mode === "filename"
+    ? (left, right) => comparePositionsByFilename(left, right, direction)
+    : (left, right) => comparePositionsByAddedDate(left, right, direction));
+  orderedPoolCache = { mode, direction, input: pool.slice(), output };
+  return output.slice();
 }
 
 function firstPositionForCurrentSort(pool) {
@@ -645,9 +651,8 @@ function trimBoardPreloadCache() {
   }
 }
 
-function preloadBoard(position) {
-  if (!position) return;
-  const url = absoluteBoardUrl(position);
+function preloadBoardUrl(url) {
+  if (!url) return;
 
   if (boardPreloadCache.has(url)) {
     const cached = boardPreloadCache.get(url);
@@ -658,6 +663,7 @@ function preloadBoard(position) {
 
   const image = new Image();
   image.decoding = "async";
+  image.fetchPriority = "low";
   image.src = url;
   boardPreloadCache.set(url, image);
   trimBoardPreloadCache();
@@ -667,13 +673,28 @@ function preloadBoard(position) {
   }
 }
 
-function resetBoardQueue({ clearCache = false } = {}) {
-  state.boardQueue = [];
-  if (clearCache) boardPreloadCache.clear();
+function preloadBoard(position) {
+  if (position) preloadBoardUrl(absoluteBoardUrl(position));
 }
 
-function refillBoardQueue() {
-  const pool = activePool();
+function preloadAnswerBoards(position) {
+  if (!position) return;
+  preloadBoardUrl(absoluteBoardUrl(position, { showPip: true }));
+  if (position.decisionKind === "checker") {
+    const best = orderedCheckerCandidates(position)[0];
+    preloadBoardUrl(absoluteCheckerMoveBoardUrl(best));
+  }
+}
+
+function resetBoardQueue({ clearCache = false } = {}) {
+  state.boardQueue = [];
+  if (clearCache) {
+    boardPreloadCache.clear();
+    orderedPoolCache = null;
+  }
+}
+
+function refillBoardQueue(pool = activePool()) {
   if (!pool.length) {
     state.boardQueue = [];
     return;
@@ -712,8 +733,7 @@ function refillBoardQueue() {
   }
 }
 
-function queuedNextPosition() {
-  const pool = activePool();
+function queuedNextPosition(pool = activePool()) {
   const activeIds = new Set(pool.map((position) => position.id));
 
   while (state.boardQueue.length) {
@@ -1252,11 +1272,11 @@ function updateTotals() {
   updateToday();
 }
 
-function updateCounts() {
+function updateCounts(pool = activePool()) {
   syncSortSectionSummaries();
   // The left menu cell shows the final number of positions after every current
   // condition has been applied: kind, match type, Review/Unanswered/New, error, game phase and source folder.
-  const filteredCount = filteredPositionsForKind(state.currentKind).length;
+  const filteredCount = pool.length;
   if (elements.positionCount) elements.positionCount.textContent = String(filteredCount);
 }
 
@@ -1427,7 +1447,10 @@ function resetAnswerUI() {
   elements.actionAnalysis.scrollTop = 0;
   elements.summaryAnalysis.scrollTop = 0;
   resetSummaryTextScroll();
-  if (state.current) elements.board.src = absoluteBoardUrl(state.current);
+  if (state.current) {
+    const url = absoluteBoardUrl(state.current);
+    if (elements.board.src !== url) elements.board.src = url;
+  }
 }
 
 function renderEmptyDrillState() {
@@ -1464,9 +1487,8 @@ function renderEmptyDrillState() {
 }
 
 
-function renderCurrent() {
-  const pool = activePool();
-  updateCounts();
+function renderCurrent(pool = activePool()) {
+  updateCounts(pool);
   updateTotals();
 
   if (!state.current || !pool.some((position) => position.id === state.current.id)) {
@@ -1486,10 +1508,11 @@ function renderCurrent() {
   elements.board.src = absoluteBoardUrl(state.current);
   const currentKindLabel = KIND_LABELS[decisionKind(state.current)] || KIND_LABELS[state.currentKind] || "Position";
   elements.board.alt = `${currentKindLabel} quiz position`;
-  refillBoardQueue();
   updatePositionRecord();
   populateAnswerData();
   resetAnswerUI();
+  preloadAnswerBoards(state.current);
+  refillBoardQueue(pool);
 }
 
 function recordResult(result) {
@@ -1512,8 +1535,9 @@ function recordResult(result) {
 }
 
 function selectNext() {
-  state.current = queuedNextPosition();
-  renderCurrent();
+  const pool = activePool();
+  state.current = queuedNextPosition(pool);
+  renderCurrent(pool);
 }
 
 function togglePreAnswerPip() {
@@ -1998,12 +2022,16 @@ function installEvents() {
   elements.actionAnalysis.addEventListener("keydown", handleCubeCandidateInteraction);
 }
 
-async function syncPositions({ initial = false } = {}) {
-  const response = await fetch(`${DATA_URL}?v=${Date.now()}`, { cache: "no-store" });
+async function fetchPositionsPayload() {
+  // Revalidate the cached dataset instead of downloading a new URL every time.
+  const response = await fetch(DATA_URL, { cache: "no-cache" });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
 
-  const payload = await response.json();
-  const nextVersion = String(payload.meta?.generatedAt || payload.meta?.positionCount || Date.now());
+async function syncPositions({ initial = false, payload = null } = {}) {
+  payload = payload || await fetchPositionsPayload();
+  const nextVersion = String(payload.meta?.contentVersion || payload.meta?.generatedAt || payload.meta?.positionCount || Date.now());
   if (!initial && nextVersion === state.dataVersion) return false;
 
   const previousId = state.current?.id || null;
@@ -2028,24 +2056,34 @@ async function syncPositions({ initial = false } = {}) {
   return true;
 }
 
+let refreshInFlight = false;
+
 async function refreshPositionsSilently() {
+  if (refreshInFlight) return;
+  refreshInFlight = true;
   try {
     await syncPositions();
   } catch (error) {
     console.warn("positions sync failed", error);
+  } finally {
+    refreshInFlight = false;
   }
 }
 
 async function start() {
-  state.progress = await loadProgress();
-
-  state.daily = await loadLocalOrBackupObject(
-    DAILY_STORAGE_KEY,
-    { day: "", correct: 0, wrong: 0 },
+  // Start the network request alongside browser storage reads.
+  const initialData = fetchPositionsPayload().then(
+    payload => ({ payload }), error => ({ error }),
   );
+  const [progress, daily, settings] = await Promise.all([
+    loadProgress(),
+    loadLocalOrBackupObject(DAILY_STORAGE_KEY, { day: "", correct: 0, wrong: 0 }),
+    loadLocalOrBackupObject(SETTINGS_KEY),
+  ]);
+  state.progress = progress;
+  state.daily = daily;
   saveDaily();
   ensureDailyRecord({ seedFromTotal: true });
-  const settings = await loadLocalOrBackupObject(SETTINGS_KEY);
   if (KIND_ORDER.includes(settings.kind)) state.currentKind = settings.kind;
   if (MATCH_TYPE_ORDER.includes(settings.matchType)) state.matchType = settings.matchType;
   state.matchType = normalizeMatchTypeForKind(state.currentKind, state.matchType);
@@ -2080,7 +2118,9 @@ async function start() {
   scheduleDailyReset();
 
   try {
-    await syncPositions({ initial: true });
+    const result = await initialData;
+    if (result.error) throw result.error;
+    await syncPositions({ initial: true, payload: result.payload });
   } catch (error) {
     console.error(error);
     elements.card.hidden = true;

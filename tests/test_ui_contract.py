@@ -45,6 +45,12 @@ class UIContractTests(unittest.TestCase):
                 f"{filename} contains non-standard font sizes: {sorted(literal_sizes - approved)}",
             )
 
+    def test_static_assets_are_cacheable_and_discovered_early(self):
+        self.assertIn('href="styles.css?v=__CSS_VERSION__"', INDEX)
+        self.assertIn('<script defer src="app.js?v=__JS_VERSION__"></script>', INDEX)
+        self.assertNotIn("Date.now()", INDEX)
+        self.assertNotIn('http-equiv="Cache-Control"', INDEX)
+
     def test_sort_modal_uses_settled_color_and_shadow_contract(self):
         self.assertNotIn("#242424", STYLES)
         self.assertNotIn("#111111", STYLES)
