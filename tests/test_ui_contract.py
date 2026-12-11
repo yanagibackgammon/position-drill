@@ -5,6 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 STYLES = (ROOT / "styles.css").read_text(encoding="utf-8")
 GUIDE = (ROOT / "guide.html").read_text(encoding="utf-8")
+INDEX = (ROOT / "index.html").read_text(encoding="utf-8")
 
 
 class UIContractTests(unittest.TestCase):
@@ -50,6 +51,17 @@ class UIContractTests(unittest.TestCase):
         self.assertRegex(STYLES, r"\.sort-filter-option:hover\s*\{\s*background:\s*var\(--line\)")
         self.assertRegex(STYLES, r"\.folder-option:hover\s*\{\s*background:\s*var\(--line\)")
         self.assertIn("box-shadow: none !important;", STYLES)
+
+    def test_sort_sections_default_to_collapsed(self):
+        sections = re.findall(r'<details\b([^>]*)>', INDEX)
+        self.assertEqual(len(sections), 5)
+        self.assertEqual(
+            [re.search(r'data-sort-section="([^"]+)"', section).group(1) for section in sections],
+            ["order", "progress", "error", "phase", "folder"],
+        )
+        self.assertTrue(all(not re.search(r'\bopen\b', section) for section in sections))
+        self.assertEqual(INDEX.count('class="sort-section-heading"'), 5)
+        self.assertEqual(INDEX.count('id="folder-modal-list"'), 1)
 
     def test_removed_legacy_menu_classes_do_not_return(self):
         legacy = (

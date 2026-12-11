@@ -45,6 +45,8 @@ Cube-decision display convention:
 
 ### Order
 
+The Sort modal has five independently expandable sections: order, study status, error, game phase and folder. All are collapsed whenever the menu opens; current selections are summarized in the section headings and are not cleared by collapsing.
+
 The Sort modal offers exactly one active position order at a time.
 
 - `ファイル名降順 / ファイル名昇順`: selecting Filename starts descending; pressing the active button toggles descending/ascending. Positions from the same file keep Game/Move order.

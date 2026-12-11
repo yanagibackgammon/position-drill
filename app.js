@@ -83,6 +83,10 @@ const elements = {
   sortButton: document.getElementById("sort-button"),
   folderModal: document.getElementById("folder-modal"),
   folderModalList: document.getElementById("folder-modal-list"),
+  sortSections: [...document.querySelectorAll("[data-sort-section]")],
+  sortPanel: document.querySelector(".folder-modal-panel"),
+  sortSectionValues: Object.fromEntries(["order", "progress", "error", "phase", "folder"].map(key =>
+    [key, document.getElementById(`sort-section-${key}-value`)])),
   sortAllCount: document.getElementById("sort-all-count"),
   sortTaskCount: document.getElementById("sort-task-count"),
   sortUnansweredCount: document.getElementById("sort-unanswered-count"),
@@ -1252,6 +1256,7 @@ function updateTotals() {
 }
 
 function updateCounts() {
+  syncSortSectionSummaries();
   // The left menu cell shows the final number of positions after every current
   // condition has been applied: kind, match type, Task/Unanswered/New, error, game phase and source folder.
   const filteredCount = filteredPositionsForKind(state.currentKind).length;
@@ -1785,6 +1790,31 @@ function folderFilterDisplayLabel(filter) {
   return parts[parts.length - 1] || filter;
 }
 
+function sortSectionSummaryValues() {
+  const progress = ["task", "unanswered", "new"].filter(key => state.filters[key])
+    .map(key => FILTER_LABELS[key]);
+  return {
+    order: sortModeButtonLabel(state.sortMode),
+    progress: progress.length ? progress.join(" / ") : "指定なし",
+    error: `Error ≥ ${state.errorThreshold}`,
+    phase: state.gamePhaseFilters.length ? `${state.gamePhaseFilters.length}件選択` : "指定なし",
+    folder: state.folderFilters.length ? `${state.folderFilters.length}件選択` : "指定なし",
+  };
+}
+
+function syncSortSectionSummaries() {
+  const values = sortSectionSummaryValues();
+  Object.entries(values).forEach(([key, value]) => {
+    const element = elements.sortSectionValues[key];
+    if (element) element.textContent = value;
+  });
+}
+
+function collapseSortSections() {
+  elements.sortSections.forEach(section => { section.open = false; });
+  if (elements.sortPanel) elements.sortPanel.scrollTop = 0;
+}
+
 function renderFolderModal() {
   if (!elements.folderModalList) return;
 
@@ -1792,6 +1822,7 @@ function renderFolderModal() {
   syncSortModeButtons();
   syncErrorThresholdButtons();
   syncGamePhaseButtons();
+  syncSortSectionSummaries();
   const { filters, counts } = folderFilterCatalog();
   elements.folderModalList.innerHTML = filters.map((filter) => {
     const selected = state.folderFilters.includes(filter);
@@ -1839,13 +1870,14 @@ function setFolderModalOpenState(open) {
 
 function openFolderModal() {
   if (!elements.folderModal) return;
+  collapseSortSections();
   renderFolderModal();
   positionFolderModalBelowMenu();
   elements.folderModal.hidden = false;
   document.body.classList.add("folder-modal-open");
   setFolderModalOpenState(true);
   window.setTimeout(() => {
-    elements.folderModalList?.querySelector('[aria-selected="true"]')?.focus?.();
+    if (!elements.folderModal.hidden) elements.sortSections[0]?.querySelector("summary")?.focus?.({ preventScroll: true });
   }, 0);
 }
 

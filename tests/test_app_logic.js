@@ -1413,4 +1413,26 @@ run("Game phase buttons allow OR selections and combine with existing filters", 
   assert.equal(evaluate("elements.folderModal.hidden"),false);
 });
 
+run("Sort sections collapse without clearing selected filters and show current settings", () => {
+  evaluate(`
+    state.sortMode="added"; state.sortDirection="asc";
+    state.filters={task:true,unanswered:false,new:true};
+    state.errorThreshold=100; state.gamePhaseFilters=["race","prime"];
+    state.folderFilters=["MATCH"];
+    elements.sortSections=Array.from({length:5},()=>({open:true}));
+    elements.sortPanel={scrollTop:200};
+  `);
+  assert.deepEqual(JSON.parse(evaluate("JSON.stringify(sortSectionSummaryValues())")),{
+    order:"追加日昇順",progress:"Task / New",error:"Error ≥ 100",phase:"2件選択",folder:"1件選択"
+  });
+  evaluate("syncSortSectionSummaries(); collapseSortSections()");
+  assert.equal(evaluate("elements.sortSectionValues.error.textContent"),"Error ≥ 100");
+  assert.equal(evaluate("elements.sortSections.every(section=>!section.open)"),true);
+  assert.equal(evaluate("elements.sortPanel.scrollTop"),0);
+  assert.deepEqual(Array.from(evaluate("state.gamePhaseFilters")),["race","prime"]);
+  assert.deepEqual(Array.from(evaluate("state.folderFilters")),["MATCH"]);
+  assert.equal(evaluate("state.filters.task && state.filters.new"),true);
+  assert.equal(evaluate("state.errorThreshold"),100);
+});
+
 console.log("All app regression tests passed.");

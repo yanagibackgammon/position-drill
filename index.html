@@ -118,48 +118,88 @@
           <span class="sort-all-label">ALL</span>
           <span id="sort-all-count" class="sort-option-count">0</span>
         </div>
-        <div class="sort-mode-row" role="group" aria-label="Position order">
-          <button type="button" class="sort-mode-button" data-sort-mode="filename" aria-pressed="false">ファイル名降順</button>
-          <button type="button" class="sort-mode-button" data-sort-mode="added" aria-pressed="false">追加日降順</button>
-          <button type="button" class="sort-mode-button is-active" data-sort-mode="random" aria-pressed="true">ランダム</button>
-        </div>
-        <button type="button" class="sort-filter-option" data-filter="task" aria-pressed="false" aria-label="Task filter: off">
-          <span class="filter-checkbox" aria-hidden="true"></span>
-          <span class="sort-filter-copy"><span class="filter-label">Task</span><span class="sort-filter-description">Correct &lt; Incorrect</span></span>
-          <span id="sort-task-count" class="sort-option-count">0</span>
-        </button>
-        <button type="button" class="sort-filter-option" data-filter="unanswered" aria-pressed="false" aria-label="Unanswered filter: off">
-          <span class="filter-checkbox" aria-hidden="true"></span>
-          <span class="sort-filter-copy"><span class="filter-label">Unanswered</span><span class="sort-filter-description">Never answered</span></span>
-          <span id="sort-unanswered-count" class="sort-option-count">0</span>
-        </button>
-        <button type="button" class="sort-filter-option" data-filter="new" aria-pressed="false" aria-label="New filter: off">
-          <span class="filter-checkbox" aria-hidden="true"></span>
-          <span class="sort-filter-copy"><span class="filter-label">New</span><span class="sort-filter-description">Uploaded in the last 7 days</span></span>
-          <span id="sort-new-count" class="sort-option-count">0</span>
-        </button>
-        <div class="sort-mode-row" role="group" aria-label="Minimum error">
-          <button type="button" class="sort-mode-button" data-error-threshold="20" aria-pressed="false">Error ≥ 20</button>
-          <button type="button" class="sort-mode-button is-active" data-error-threshold="50" aria-pressed="true">Error ≥ 50</button>
-          <button type="button" class="sort-mode-button" data-error-threshold="100" aria-pressed="false">Error ≥ 100</button>
-        </div>
-        <div class="sort-mode-row" role="group" aria-label="Game phase 1">
-          <button type="button" class="sort-mode-button" data-game-phase="opening" aria-pressed="false">Opening</button>
-          <button type="button" class="sort-mode-button" data-game-phase="race" aria-pressed="false">Race</button>
-          <button type="button" class="sort-mode-button" data-game-phase="bearoff" aria-pressed="false">Bear-off</button>
-        </div>
-        <div class="sort-mode-row" role="group" aria-label="Game phase 2">
-          <button type="button" class="sort-mode-button" data-game-phase="holding" aria-pressed="false">Holding</button>
-          <button type="button" class="sort-mode-button" data-game-phase="backgame" aria-pressed="false">Backgame</button>
-          <button type="button" class="sort-mode-button" data-game-phase="prime" aria-pressed="false">Prime</button>
-        </div>
-        <div class="sort-mode-row" role="group" aria-label="Game phase 3">
-          <button type="button" class="sort-mode-button" data-game-phase="blitz" aria-pressed="false">Blitz</button>
-          <button type="button" class="sort-mode-button" data-game-phase="closeout" aria-pressed="false">Closeout</button>
-          <button type="button" class="sort-mode-button" data-game-phase="late-contact" aria-pressed="false">Late Contact</button>
-        </div>
+        <details class="sort-section" data-sort-section="order">
+          <summary class="sort-section-heading">
+            <span class="sort-section-title">並び順</span>
+            <span id="sort-section-order-value" class="sort-section-value">ランダム</span>
+          </summary>
+          <div class="sort-section-body">
+            <div class="sort-mode-row" role="group" aria-label="Position order">
+              <button type="button" class="sort-mode-button" data-sort-mode="filename" aria-pressed="false">ファイル名降順</button>
+              <button type="button" class="sort-mode-button" data-sort-mode="added" aria-pressed="false">追加日降順</button>
+              <button type="button" class="sort-mode-button is-active" data-sort-mode="random" aria-pressed="true">ランダム</button>
+            </div>
+          </div>
+        </details>
+        <details class="sort-section" data-sort-section="progress">
+          <summary class="sort-section-heading">
+            <span class="sort-section-title">学習状況</span>
+            <span id="sort-section-progress-value" class="sort-section-value">指定なし</span>
+          </summary>
+          <div class="sort-section-body">
+            <button type="button" class="sort-filter-option" data-filter="task" aria-pressed="false" aria-label="Task filter: off">
+              <span class="filter-checkbox" aria-hidden="true"></span>
+              <span class="sort-filter-copy"><span class="filter-label">Task</span><span class="sort-filter-description">Correct &lt; Incorrect</span></span>
+              <span id="sort-task-count" class="sort-option-count">0</span>
+            </button>
+            <button type="button" class="sort-filter-option" data-filter="unanswered" aria-pressed="false" aria-label="Unanswered filter: off">
+              <span class="filter-checkbox" aria-hidden="true"></span>
+              <span class="sort-filter-copy"><span class="filter-label">Unanswered</span><span class="sort-filter-description">Never answered</span></span>
+              <span id="sort-unanswered-count" class="sort-option-count">0</span>
+            </button>
+            <button type="button" class="sort-filter-option" data-filter="new" aria-pressed="false" aria-label="New filter: off">
+              <span class="filter-checkbox" aria-hidden="true"></span>
+              <span class="sort-filter-copy"><span class="filter-label">New</span><span class="sort-filter-description">Uploaded in the last 7 days</span></span>
+              <span id="sort-new-count" class="sort-option-count">0</span>
+            </button>
+          </div>
+        </details>
+        <details class="sort-section" data-sort-section="error">
+          <summary class="sort-section-heading">
+            <span class="sort-section-title">エラー</span>
+            <span id="sort-section-error-value" class="sort-section-value">Error ≥ 50</span>
+          </summary>
+          <div class="sort-section-body">
+            <div class="sort-mode-row" role="group" aria-label="Minimum error">
+              <button type="button" class="sort-mode-button" data-error-threshold="20" aria-pressed="false">Error ≥ 20</button>
+              <button type="button" class="sort-mode-button is-active" data-error-threshold="50" aria-pressed="true">Error ≥ 50</button>
+              <button type="button" class="sort-mode-button" data-error-threshold="100" aria-pressed="false">Error ≥ 100</button>
+            </div>
+          </div>
+        </details>
+        <details class="sort-section" data-sort-section="phase">
+          <summary class="sort-section-heading">
+            <span class="sort-section-title">ゲーム展開</span>
+            <span id="sort-section-phase-value" class="sort-section-value">指定なし</span>
+          </summary>
+          <div class="sort-section-body">
+            <div class="sort-mode-row" role="group" aria-label="Game phase 1">
+              <button type="button" class="sort-mode-button" data-game-phase="opening" aria-pressed="false">Opening</button>
+              <button type="button" class="sort-mode-button" data-game-phase="race" aria-pressed="false">Race</button>
+              <button type="button" class="sort-mode-button" data-game-phase="bearoff" aria-pressed="false">Bear-off</button>
+            </div>
+            <div class="sort-mode-row" role="group" aria-label="Game phase 2">
+              <button type="button" class="sort-mode-button" data-game-phase="holding" aria-pressed="false">Holding</button>
+              <button type="button" class="sort-mode-button" data-game-phase="backgame" aria-pressed="false">Backgame</button>
+              <button type="button" class="sort-mode-button" data-game-phase="prime" aria-pressed="false">Prime</button>
+            </div>
+            <div class="sort-mode-row" role="group" aria-label="Game phase 3">
+              <button type="button" class="sort-mode-button" data-game-phase="blitz" aria-pressed="false">Blitz</button>
+              <button type="button" class="sort-mode-button" data-game-phase="closeout" aria-pressed="false">Closeout</button>
+              <button type="button" class="sort-mode-button" data-game-phase="late-contact" aria-pressed="false">Late Contact</button>
+            </div>
+          </div>
+        </details>
+        <details class="sort-section" data-sort-section="folder">
+          <summary class="sort-section-heading">
+            <span class="sort-section-title">フォルダ</span>
+            <span id="sort-section-folder-value" class="sort-section-value">指定なし</span>
+          </summary>
+          <div class="sort-section-body">
+            <div id="folder-modal-list" class="folder-modal-list" role="listbox" aria-label="Position group"></div>
+          </div>
+        </details>
       </div>
-      <div id="folder-modal-list" class="folder-modal-list" role="listbox" aria-label="Position group"></div>
     </div>
   </div>
 
