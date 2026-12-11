@@ -1793,12 +1793,15 @@ function folderFilterDisplayLabel(filter) {
 function sortSectionSummaryValues() {
   const progress = ["task", "unanswered", "new"].filter(key => state.filters[key])
     .map(key => FILTER_LABELS[key]);
+  const direction = state.sortDirection === "asc" ? "↑" : "↓";
+  const order = state.sortMode === "random" ? "Random"
+    : `${state.sortMode === "filename" ? "Filename" : "Date Added"} ${direction}`;
   return {
-    order: sortModeButtonLabel(state.sortMode),
-    progress: progress.length ? progress.join(" / ") : "指定なし",
+    order,
+    progress: progress.length ? progress.join(" / ") : "None",
     error: `Error ≥ ${state.errorThreshold}`,
-    phase: state.gamePhaseFilters.length ? `${state.gamePhaseFilters.length}件選択` : "指定なし",
-    folder: state.folderFilters.length ? `${state.folderFilters.length}件選択` : "指定なし",
+    phase: state.gamePhaseFilters.length ? `${state.gamePhaseFilters.length} selected` : "None",
+    folder: state.folderFilters.length ? `${state.folderFilters.length} selected` : "None",
   };
 }
 

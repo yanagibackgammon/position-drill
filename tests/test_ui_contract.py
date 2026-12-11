@@ -63,6 +63,16 @@ class UIContractTests(unittest.TestCase):
         self.assertEqual(INDEX.count('class="sort-section-heading"'), 5)
         self.assertEqual(INDEX.count('id="folder-modal-list"'), 1)
 
+    def test_study_status_uses_three_buttons_and_english_headings(self):
+        self.assertEqual(
+            re.findall(r'<span class="sort-section-title">([^<]+)</span>', INDEX),
+            ["Sort", "Study Status", "Error", "Game Phase", "Folders"],
+        )
+        buttons = re.findall(r'<button[^>]*class="sort-mode-button study-status-button"[^>]*data-filter="([^"]+)"', INDEX)
+        self.assertEqual(buttons, ["task", "unanswered", "new"])
+        for key in buttons:
+            self.assertEqual(INDEX.count(f'id="sort-{key}-count"'), 1)
+
     def test_removed_legacy_menu_classes_do_not_return(self):
         legacy = (
             "filter-tab",

@@ -120,8 +120,8 @@
         </div>
         <details class="sort-section" data-sort-section="order">
           <summary class="sort-section-heading">
-            <span class="sort-section-title">並び順</span>
-            <span id="sort-section-order-value" class="sort-section-value">ランダム</span>
+            <span class="sort-section-title">Sort</span>
+            <span id="sort-section-order-value" class="sort-section-value">Random</span>
           </summary>
           <div class="sort-section-body">
             <div class="sort-mode-row" role="group" aria-label="Position order">
@@ -133,30 +133,29 @@
         </details>
         <details class="sort-section" data-sort-section="progress">
           <summary class="sort-section-heading">
-            <span class="sort-section-title">学習状況</span>
-            <span id="sort-section-progress-value" class="sort-section-value">指定なし</span>
+            <span class="sort-section-title">Study Status</span>
+            <span id="sort-section-progress-value" class="sort-section-value">None</span>
           </summary>
           <div class="sort-section-body">
-            <button type="button" class="sort-filter-option" data-filter="task" aria-pressed="false" aria-label="Task filter: off">
-              <span class="filter-checkbox" aria-hidden="true"></span>
-              <span class="sort-filter-copy"><span class="filter-label">Task</span><span class="sort-filter-description">Correct &lt; Incorrect</span></span>
-              <span id="sort-task-count" class="sort-option-count">0</span>
-            </button>
-            <button type="button" class="sort-filter-option" data-filter="unanswered" aria-pressed="false" aria-label="Unanswered filter: off">
-              <span class="filter-checkbox" aria-hidden="true"></span>
-              <span class="sort-filter-copy"><span class="filter-label">Unanswered</span><span class="sort-filter-description">Never answered</span></span>
-              <span id="sort-unanswered-count" class="sort-option-count">0</span>
-            </button>
-            <button type="button" class="sort-filter-option" data-filter="new" aria-pressed="false" aria-label="New filter: off">
-              <span class="filter-checkbox" aria-hidden="true"></span>
-              <span class="sort-filter-copy"><span class="filter-label">New</span><span class="sort-filter-description">Uploaded in the last 7 days</span></span>
-              <span id="sort-new-count" class="sort-option-count">0</span>
-            </button>
+            <div class="sort-mode-row" role="group" aria-label="Study status">
+              <button type="button" class="sort-mode-button study-status-button" data-filter="task" aria-pressed="false" aria-label="Task filter: off" title="Correct &lt; Incorrect">
+                <span class="filter-label">Task</span>
+                <span id="sort-task-count" class="sort-option-count study-status-count">0</span>
+              </button>
+              <button type="button" class="sort-mode-button study-status-button" data-filter="unanswered" aria-pressed="false" aria-label="Unanswered filter: off" title="Never answered">
+                <span class="filter-label">Unanswered</span>
+                <span id="sort-unanswered-count" class="sort-option-count study-status-count">0</span>
+              </button>
+              <button type="button" class="sort-mode-button study-status-button" data-filter="new" aria-pressed="false" aria-label="New filter: off" title="Uploaded in the last 7 days">
+                <span class="filter-label">New</span>
+                <span id="sort-new-count" class="sort-option-count study-status-count">0</span>
+              </button>
+            </div>
           </div>
         </details>
         <details class="sort-section" data-sort-section="error">
           <summary class="sort-section-heading">
-            <span class="sort-section-title">エラー</span>
+            <span class="sort-section-title">Error</span>
             <span id="sort-section-error-value" class="sort-section-value">Error ≥ 50</span>
           </summary>
           <div class="sort-section-body">
@@ -169,8 +168,8 @@
         </details>
         <details class="sort-section" data-sort-section="phase">
           <summary class="sort-section-heading">
-            <span class="sort-section-title">ゲーム展開</span>
-            <span id="sort-section-phase-value" class="sort-section-value">指定なし</span>
+            <span class="sort-section-title">Game Phase</span>
+            <span id="sort-section-phase-value" class="sort-section-value">None</span>
           </summary>
           <div class="sort-section-body">
             <div class="sort-mode-row" role="group" aria-label="Game phase 1">
@@ -192,8 +191,8 @@
         </details>
         <details class="sort-section" data-sort-section="folder">
           <summary class="sort-section-heading">
-            <span class="sort-section-title">フォルダ</span>
-            <span id="sort-section-folder-value" class="sort-section-value">指定なし</span>
+            <span class="sort-section-title">Folders</span>
+            <span id="sort-section-folder-value" class="sort-section-value">None</span>
           </summary>
           <div class="sort-section-body">
             <div id="folder-modal-list" class="folder-modal-list" role="listbox" aria-label="Position group"></div>

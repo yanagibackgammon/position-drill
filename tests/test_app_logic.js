@@ -1424,7 +1424,7 @@ run("Sort sections collapse without clearing selected filters and show current s
     elements.sortPanel={scrollTop:200};
   `);
   assert.deepEqual(JSON.parse(evaluate("JSON.stringify(sortSectionSummaryValues())")),{
-    order:"追加日昇順",progress:"Task / New",error:"Error ≥ 100",phase:"2件選択",folder:"1件選択"
+    order:"Date Added ↑",progress:"Task / New",error:"Error ≥ 100",phase:"2 selected",folder:"1 selected"
   });
   evaluate("syncSortSectionSummaries(); collapseSortSections()");
   assert.equal(evaluate("elements.sortSectionValues.error.textContent"),"Error ≥ 100");
