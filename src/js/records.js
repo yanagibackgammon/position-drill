@@ -95,6 +95,8 @@ function updateCounts(pool = activePool()) {
   // The left menu cell shows the final number of positions after every current
   // condition has been applied: kind, match type, Review/Unanswered/New, error, game phase and source folder.
   const filteredCount = pool.length;
-  if (elements.positionCount) elements.positionCount.textContent = String(filteredCount);
+  if (elements.positionCount && elements.positionCount.textContent !== String(filteredCount)) {
+    elements.positionCount.textContent = String(filteredCount);
+  }
 }
 

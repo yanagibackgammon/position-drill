@@ -27,7 +27,7 @@ def write_board_asset(dist: Path, directory: str, svg: str) -> str:
 # from the analysis chunk without dropping values or changing precision.
 QUESTION_FIELDS = (
     "id", "decisionType", "decisionKind", "classification", "errorLoss",
-    "matchLength", "playerScore", "opponentScore", "cubeValue",
+    "matchLength", "playerScore", "opponentScore", "cubeValue", "cubeOwner", "diceValues",
     "isCrawford", "isPostCrawford", "quizPlayerScore", "quizOpponentScore",
     "position", "quizPosition", "xgid", "sourceFile", "sourcePath",
     "sourceFolder", "sourceUploadedAtMs", "isNew", "gameNumber", "moveNumber",

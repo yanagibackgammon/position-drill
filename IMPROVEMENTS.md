@@ -6,26 +6,26 @@ Scope: the agreed 50 items; preserve the existing visual design and study data, 
 |---:|---|---|
 | 01 | Compact question index | Implemented; production build 1,673,307 bytes (previous index 7,836,923 bytes); deployment succeeded |
 | 02 | Shared strings and compact encoding | Implemented; round-trip tests |
-| 03 | Analysis chunk sizing | Implemented (12, source-ordered); performance tuning pending measurement |
-| 04 | IndexedDB dataset cache | Implemented (single index snapshot); browser verification pending |
-| 05 | Board preload priority | Implemented; browser measurement pending |
+| 03 | Analysis chunk sizing | 12-row chunks retained: #391 local CHECK 37 ms; no tuning indicated |
+| 04 | IndexedDB dataset cache | #391 real Chromium warm start reused IndexedDB; zero index network requests |
+| 05 | Board preload priority | #391 board display 162 ms cold, 70 ms warm, 38 ms skip (local Chromium) |
 | 06 | Connection-aware preload | Implemented; unit tests |
 | 07 | Analysis preloading | Implemented (one speculative chunk) |
-| 08 | Redundant requests | Manifest and shared requests; real-browser warm index-request check added |
-| 09 | Memory use | Bounded caches retained; profiling pending |
-| 10 | DOM updates | Partially improved; profiling pending |
-| 11 | CSS/JS transfer size | Gzip transfer budgets and metrics for JS, CSS and compact index enforced before upload |
-| 12 | Large dataset stress testing | Real-browser 50,000-row compact decoder stress test added; larger full UI stress pending |
-| 13 | Preserve answer on identical data refresh | Implemented; browser tests pending |
-| 14 | Preserve current selection | Implemented for unchanged question; further verification pending |
-| 15 | Network recovery | Bounded retry, online recovery and last-known-good analysis; browser tests pending |
-| 16 | Async race prevention | Question epochs and judge guard implemented; browser tests pending |
-| 17 | Mixed-version protection | Existing version checks and immutable chunk validation; browser tests pending |
-| 18 | Corrupt cache recovery | Compact decoder, chunk validation, fallback and tests; browser tests pending |
-| 19 | Study history durability | Atomic progress/daily transaction, merged backup and validated counters; browser tests pending |
-| 20 | Multi-tab study history | IndexedDB transaction + Web Locks + storage events; simulated concurrent test; browser tests pending |
-| 21 | Storage quota handling | Explicit write result, fallback store and exceptional warning; browser tests pending |
-| 22 | Offline behavior | Cached index plus bounded recent analysis backup; uncached boards still require network; browser tests pending |
+| 08 | Redundant requests | #391 warm index network requests = 0; no external runtime requests |
+| 09 | Memory use | Bounded image and analysis caches; browser cache-size assertions and diagnostic heap measurements added |
+| 10 | DOM updates | Avoid redundant count DOM writes; #391 local CHECK 37 ms, SKIP 38 ms; stress filtering test added |
+| 11 | CSS/JS transfer size | #391 gzip: JS 27,210 B; CSS 7,324 B; index 501,637 B; within budgets |
+| 12 | Large dataset stress testing | #391 50,000-row decoder 54 ms; full filter/sort/record count stress added, first run pending |
+| 13 | Preserve answer on identical data refresh | Real-browser simulated manifest update while answer visible added; first run pending |
+| 14 | Preserve current selection | Preserve selection and adopt refreshed metadata for identical question; browser test added |
+| 15 | Network recovery | Real-browser blocked analysis/retry and offline read tests added; first run pending |
+| 16 | Async race prevention | Real-browser delayed analysis after kind switch test added; first run pending |
+| 17 | Mixed-version protection | Real-browser manifest/index mismatch test added; first run pending |
+| 18 | Corrupt cache recovery | Reload on invalid index/chunk plus real-browser corrupt IndexedDB index test added; first run pending |
+| 19 | Study history durability | #391 browser answer and reload persistence passed; quota simulation added |
+| 20 | Multi-tab study history | #391 concurrent actual tabs both retained their answers |
+| 21 | Storage quota handling | Browser dual-store quota/permission denial simulation added; first run pending |
+| 22 | Offline behavior | Browser offline cached index/analysis test added; no guarantee of fresh offline navigation or uncached SVGs |
 | 23 | JavaScript modules | Build-time source split into ten JS fragments plus entry point; shared scope intentionally retained |
 | 24 | Python modules | Separated board rendering, dataset encoding and frontend assembly; build entry retained |
 | 25 | CSS organization | Base CSS and three sort sections split without changing cascade order |
@@ -42,15 +42,15 @@ Scope: the agreed 50 items; preserve the existing visual design and study data, 
 | 36 | Equity/rates/PIP consistency | Production audit: 25,806 candidate boards checked; no probability or PIP review notes |
 | 37 | Board and answer consistency | Production audit: 34,864 unique SVGs checked and 4,529 compact rows reconstructed; passed |
 | 38 | Invalid data detection | Production audit: 0 structural errors, 1 repeated identity review note; deployment succeeded |
-| 39 | PC/mobile interaction | Native zoom and swipe guards; desktop/mobile Chromium smoke test added |
+| 39 | PC/mobile interaction | #391 desktop/mobile Chromium interactions and horizontal overflow checks passed; actual devices not tested |
 | 40 | Accessibility | Focus indicators, live status, board description, button semantics and reduced-motion support; full audit pending |
-| 41 | Keyboard | Keyboard shortcuts, selector arrows, focus restoration, Escape handling; regression tests added |
+| 41 | Keyboard | #391 keyboard PIP and Escape verified; selectors and shortcut dispatch unit tested |
 | 42 | English terminology | Visible backgammon terminology preserved; concise English metadata, expanded statistic tooltips and error messages |
 | 43 | SEO/OGP | Canonical URL, description, Open Graph, Twitter summary metadata and no-JS fallback implemented |
-| 44 | Incremental build | Incremental content-keyed SVG render cache; full parsing and integrity audit retained; warm build measurements pending |
+| 44 | Incremental build | #391 cold cache 34,864 renders, first warm measurement pending |
 | 45 | Actions efficiency | Node 24 cache action, scoped permissions, bounded jobs, reused decision enumeration; workflow timing pending |
 | 46 | Regression coverage | Added cache, public allowlist, release budgets and browser regression gates |
-| 47 | Real-browser tests | Pinned Playwright Chromium desktop and mobile tests, three decision modes and concurrent tab persistence; first CI run pending |
-| 48 | Performance measurement | Cold/warm/check/skip/stress local timings and regression budgets in CI; first measured result pending |
-| 49 | Security/public data | Public file allowlist, content hashes, no external runtime requests test, least privilege and pinned CI-only dependency; existing source names retained |
-| 50 | Deployment checks/recovery | Build/quality/release/browser gates before Pages upload, scoped deploy job and previous successful release retained on failure |
+| 47 | Real-browser tests | #391 Chromium desktop/mobile, three modes, two tabs and 50k decoding passed; recovery suite expanded |
+| 48 | Performance measurement | #391 cold 162 ms, warm 70 ms, CHECK 37 ms, SKIP 38 ms, 50k decode 54 ms; local CI only |
+| 49 | Security/public data | #391 allowlist/hash/size and external request checks passed; public source names retained |
+| 50 | Deployment checks/recovery | #391 all release gates and production deploy succeeded; expanded failure reports in summary |

@@ -30,8 +30,14 @@ function describeBoard(position, candidate = null) {
   const turn = position.decisionKind === "take" ? "White on roll; Black to respond." : "Black on roll.";
   const dice = Array.isArray(position.diceValues) && position.diceValues.length === 2
     ? ` Dice ${position.diceValues.join(" and ")}.` : "";
-  const cube = position.isCrawford ? " Crawford game." : ` Cube ${position.cubeValue ?? 1}.`;
-  return `${turn}${dice}${cube} ${sides.join(" ")}`;
+  const owner = position.cubeOwner === "center" ? " centered"
+    : position.cubeOwner === "onRoll" ? (position.decisionKind === "take" ? ", White owns it" : ", Black owns it")
+    : position.cubeOwner === "opponent" ? (position.decisionKind === "take" ? ", Black owns it" : ", White owns it") : "";
+  const cube = position.isCrawford ? " Crawford game." : ` Cube ${position.cubeValue ?? 1}${owner}.`;
+  const length = Number(position.matchLength);
+  const score = length > 0 && length < 99999
+    ? ` ${length}-point match. Black score ${position.decisionKind === "take" ? position.quizPlayerScore : position.playerScore}, White score ${position.decisionKind === "take" ? position.quizOpponentScore : position.opponentScore}.` : " Unlimited play.";
+  return `${turn}${dice}${cube}${score} ${sides.join(" ")}`;
 }
 
 function setBoardDescription(position, candidate = null) {

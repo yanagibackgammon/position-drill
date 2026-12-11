@@ -27,6 +27,129 @@ async function check(page) {
 async function bodyFocus(page) {
   await page.evaluate(() => document.activeElement?.blur());
 }
+async function recoveryTests(browser, observe) {
+  const context = await browser.newContext({viewport:{width:1280,height:800},reducedMotion:"reduce"});
+  const page = await context.newPage();
+  observe(page);
+  try {
+    await page.goto(base,{waitUntil:"domcontentloaded"});
+    await ready(page);
+    await analysisReady(page);
+    await check(page);
+    const snapshot = await page.evaluate(() => ({
+      id:state.current.id, epoch:questionEpoch, selected:state.selectedCheckerCandidateIndex,
+      board:elements.board.src, version:state.dataVersion, path:state.current.analysisPath
+    }));
+    // Real browser refresh with an unchanged question and a new manifest.
+    const version = snapshot.version + "-ci";
+    const raw = await page.evaluate(async () => (await fetch(INDEX_URL)).json());
+    raw.meta.contentVersion = version;
+    const manifestRoute = route => route.fulfill({json:{contentVersion:version,positionCount:raw.rows.length,schemaVersion:1}});
+    const indexRoute = route => route.fulfill({json:raw});
+    await page.route("**/data/manifest.json",manifestRoute);
+    await page.route("**/data/index-v2.json",indexRoute);
+    await page.evaluate(() => refreshPositionsSilently());
+    await page.waitForFunction(v => state.dataVersion === v,version);
+    assert.deepEqual(await page.evaluate(() => ({
+      id:state.current.id,epoch:questionEpoch,selected:state.selectedCheckerCandidateIndex,board:elements.board.src,answered:state.answered
+    })),{id:snapshot.id,epoch:snapshot.epoch,selected:snapshot.selected,board:snapshot.board,answered:true});
+    // A mismatching manifest/index must not replace the active question.
+    await page.unroute("**/data/manifest.json",manifestRoute);
+    const mismatched = route => route.fulfill({json:{contentVersion:"different-ci-version"}});
+    await page.route("**/data/manifest.json",mismatched);
+    await page.evaluate(() => refreshPositionsSilently());
+    assert.equal(await page.evaluate(() => state.dataVersion),version);
+    assert.equal(await page.evaluate(() => state.answered),true);
+    await page.unroute("**/data/manifest.json",mismatched);
+    await page.unroute("**/data/index-v2.json",indexRoute);
+    await page.evaluate(() => {resetRefreshRecovery(); return refreshPositionsSilently();});
+    await page.waitForFunction(v => state.dataVersion === v,snapshot.version);
+    // An already-open drill can read the last-known-good index and analysis
+    // without network access; this does not claim offline navigation works.
+    await page.waitForFunction(async p => !!(await readAnalysisBackup(p)),snapshot.path);
+    await context.setOffline(true);
+    const offline = await page.evaluate(async () => {
+      analysisCache.clear();
+      const index = await fetchPositionsPayload();
+      const full = await loadPositionAnalysis(state.current);
+      return {count:index.positions.length, candidates:full.candidates.length};
+    });
+    assert.equal(offline.count,raw.rows.length);
+    assert.ok(offline.candidates > 0);
+    await context.setOffline(false);
+    // Storage corruption must be recovered without erasing study history.
+    await page.evaluate(async () => {
+      await writeLocalDB(INDEX_CACHE_KEY,{format:2,meta:{contentVersion:state.dataVersion},fields:[],strings:{},rows:[]});
+      saveLocalJSON(INDEX_CACHE_MARKER,{version:state.dataVersion});
+    });
+    await page.reload({waitUntil:"domcontentloaded"});
+    await ready(page);
+    assert.equal(await page.evaluate(() => state.positions.length),raw.rows.length);
+    await page.waitForFunction(async () => (await readLocalDB(INDEX_CACHE_KEY))?.rows?.length === state.positions.length);
+    // Simulate quota/permission denial in both stores. Keep in-session data
+    // and show an explicit warning rather than silently losing the answer.
+    const quota = await page.evaluate(async () => {
+      const p = state.current, before = recordFor(p).correct;
+      const originalUpdate = updateLocalDB, originalSet = Storage.prototype.setItem;
+      try {
+        updateLocalDB = async () => ({ok:false});
+        Storage.prototype.setItem = function(){throw new DOMException("CI quota","QuotaExceededError");};
+        await persistStudyAnswer(p,"correct");
+        return {before,after:recordFor(p).correct,warning:!document.getElementById("study-storage-status").hidden};
+      } finally {
+        updateLocalDB = originalUpdate;
+        Storage.prototype.setItem = originalSet;
+      }
+    });
+    assert.equal(quota.after,quota.before+1);
+    assert.equal(quota.warning,true);
+  } finally {await context.close();}
+
+  // A genuinely empty browser profile, with analysis transport broken before
+  // navigation, exercises the retry button and stale asynchronous responses.
+  const fresh = await browser.newContext({viewport:{width:1280,height:800},reducedMotion:"reduce"});
+  const retry = await fresh.newPage();
+  observe(retry);
+  try {
+    const blocked = route => route.abort("failed");
+    await retry.route("**/data/analysis/**",blocked);
+    await retry.goto(base,{waitUntil:"domcontentloaded"});
+    await ready(retry);
+    await retry.locator("#answer-button").click();
+    await retry.waitForFunction(() => elements.answerButton.textContent === "RETRY" && !elements.answerButton.disabled);
+    assert.equal(await retry.evaluate(() => state.answered),false);
+    await retry.unroute("**/data/analysis/**",blocked);
+    await retry.locator("#answer-button").click();
+    await retry.waitForFunction(() => state.answered);
+    await ready(retry);
+    // Deliberately stall a current question's analysis while selecting another
+    // decision type. Releasing it must not restore the old question.
+    await retry.evaluate(() => {analysisCache.clear(); resetCurrentSelection();});
+    let release;
+    const hold = new Promise(resolve => {release=resolve;});
+    let oldPath = null;
+    const delayed = async route => {
+      if (!oldPath) oldPath=route.request().url();
+      if (route.request().url() === oldPath) await hold;
+      await route.continue();
+    };
+    await retry.route("**/data/analysis/**",delayed);
+    await retry.evaluate(() => renderCurrent());
+    await retry.waitForFunction(() => !!state.current);
+    // Ensure a request was actually captured before switching.
+    for(let i=0;i<100&&!oldPath;i++) await new Promise(r=>setTimeout(r,10));
+    try {
+      assert.ok(oldPath,"expected delayed analysis request");
+      await retry.evaluate(() => setKind("take"));
+    } finally {release();}
+    await retry.unroute("**/data/analysis/**",delayed);
+    await analysisReady(retry);
+    assert.equal(await retry.evaluate(() => state.current.decisionKind),"take");
+    assert.equal(await retry.evaluate(() => state.answered),false);
+  } finally {await fresh.close();}
+  console.log("Recovery browser tests passed: refresh continuity, mixed versions, offline data, corrupt index, quota warning, retry and stale analysis.");
+}
+
 async function main() {
   const browser = await chromium.launch({headless:true});
   const errors = [];
@@ -112,7 +235,7 @@ async function main() {
       assert.equal(await page.evaluate(() => state.current.decisionKind),kind);
     }
     // Stress only the actual compact decoder, without altering study state.
-    const stressMs = await page.evaluate(async () => {
+    const stress = await page.evaluate(async () => {
       const raw = await (await fetch(INDEX_URL)).json();
       const idCol = raw.fields.indexOf("id");
       const source = raw.rows;
@@ -123,10 +246,37 @@ async function main() {
       const start = performance.now();
       const decoded = decodeQuestionIndex(raw);
       if (decoded.positions.length !== 50000) throw new Error("Stress decoder count mismatch");
-      return performance.now() - start;
+      const decodeMs = performance.now() - start;
+      const saved = {...state};
+      const heapBefore = performance.memory?.usedJSHeapSize ?? null;
+      const filterStart = performance.now();
+      try {
+        state.positions=decoded.positions;
+        state.currentKind="checker";state.matchType="all";state.errorThreshold=20;
+        state.folderFilters=[];state.gamePhaseFilters=[];state.filters={task:false,unanswered:false,new:false};
+        staticPoolCache=null;orderedPoolCache=null;totalCache=null;
+        const pool=activePool();
+        if (!pool.length) throw new Error("Stress filter empty");
+        const ordered=orderedPositions(pool,"filename","asc");
+        if(ordered.length!==pool.length) throw new Error("Stress sort count mismatch");
+        updateCounts(pool); updateTotals();
+        for(let i=0;i<20;i++) orderedPositions(activePool(),"filename","asc");
+        return {decodeMs,filterMs:performance.now()-filterStart,matching:pool.length,heapBefore,heapAfter:performance.memory?.usedJSHeapSize??null};
+      } finally {
+        Object.assign(state,saved); staticPoolCache=null;orderedPoolCache=null;totalCache=null;
+        updateCounts(); updateTotals();
+      }
     });
-    metrics.stressMs = Math.round(stressMs);
-    assert.ok(stressMs <= budgets.stress, "50k decoder budget exceeded");
+    metrics.stressMs = Math.round(stress.decodeMs);
+    metrics.stressFilterMs = Math.round(stress.filterMs);
+    metrics.stressMatching = stress.matching;
+    metrics.stressHeapBeforeBytes = stress.heapBefore;
+    metrics.stressHeapAfterBytes = stress.heapAfter;
+    assert.ok(stress.decodeMs <= budgets.stress, "50k decoder budget exceeded");
+    assert.ok(stress.filterMs <= budgets.stress, "50k filtering/sorting budget exceeded");
+    const cacheSizes = await page.evaluate(() => ({boards:boardPreloadCache.size,analysis:analysisCache.size,boardLimit:BOARD_PRELOAD_CACHE_LIMIT,analysisLimit:ANALYSIS_CACHE_LIMIT}));
+    assert.ok(cacheSizes.boards<=cacheSizes.boardLimit && cacheSizes.analysis<=cacheSizes.analysisLimit);
+    metrics.cacheSizes=cacheSizes;
     await context.close();
 
     // Actual mobile viewport and touch-enabled browser context.
@@ -146,6 +296,7 @@ async function main() {
     await check(mp);
     assert.ok(await mp.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), "mobile answer overflow");
     await mobile.close();
+    await recoveryTests(browser,observe);
     assert.deepEqual(errors, [], "uncaught browser errors");
     assert.deepEqual(external, [], "unexpected external network requests");
     console.log("Browser smoke tests passed: desktop, mobile, storage, filters, three decision modes, 50k decode.");

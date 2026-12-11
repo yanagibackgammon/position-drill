@@ -59,7 +59,9 @@ async function fetchAnalysisChunk(path) {
     if (offline) return offline;
   }
   try {
-    const chunk = await fetchWithCacheFallback(new URL(path, POSITIONS_ROOT).href, "force-cache");
+    const url = new URL(path, POSITIONS_ROOT).href;
+    let chunk = await fetchWithCacheFallback(url, "force-cache");
+    if (!validAnalysisChunk(chunk)) chunk = await fetchJSON(url, "reload");
     if (!validAnalysisChunk(chunk)) throw new Error("Invalid analysis chunk");
     return chunk;
   } catch (error) {
@@ -111,6 +113,7 @@ function prepareCurrentAnalysis(position, reveal = false) {
     if (chunk) chunk.then(data => storeAnalysisBackup(position.analysisPath, data)).catch(() => {});
     // Keep the user's pre-answer PIP toggle and question state intact.
     populateAnswerData();
+    setBoardDescription(full);
     preloadAnswerBoards(full);
     elements.answerButton.textContent = "CHECK";
     elements.answerButton.disabled = false;
@@ -208,8 +211,14 @@ async function fetchPositionsPayload(expectedVersion = null) {
     if (manifest?.contentVersion) expectedVersion = manifest.contentVersion;
   }
   try {
-    const raw = await fetchWithCacheFallback(INDEX_URL);
-    const payload = validatePositionVersion(decodeQuestionIndex(raw), expectedVersion);
+    let raw = await fetchWithCacheFallback(INDEX_URL);
+    let payload;
+    try {
+      payload = validatePositionVersion(decodeQuestionIndex(raw), expectedVersion);
+    } catch {
+      raw = await fetchJSON(INDEX_URL, "reload");
+      payload = validatePositionVersion(decodeQuestionIndex(raw), expectedVersion);
+    }
     persistCompactIndex(raw);
     return payload;
   } catch (error) {
@@ -254,6 +263,9 @@ async function syncPositions({ initial = false, payload = null } = {}) {
         && previous.boardImage === replacement.boardImage
         && previous.quizBoardImage === replacement.quizBoardImage
         && positionMatchesActiveFilters(replacement, state.currentKind)) {
+      // Keep the same object for in-flight analysis and selected candidate, but
+      // adopt updated index metadata (e.g. source date/New flag).
+      Object.assign(previous, replacement);
       state.current = previous;
       const pool = activePool();
       updateCounts(pool);

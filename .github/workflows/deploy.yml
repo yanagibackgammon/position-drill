@@ -76,10 +76,14 @@ jobs:
             if curl -fsS http://127.0.0.1:8765/ > /dev/null; then break; fi
             sleep 1
           done
-          node tests/browser_smoke.cjs
-          printf '\n### Browser performance (local Chromium)\n\n```json\n' >> "$GITHUB_STEP_SUMMARY"
-          cat .browser-results/metrics.json >> "$GITHUB_STEP_SUMMARY"
-          printf '\n```\n' >> "$GITHUB_STEP_SUMMARY"
+          result=0
+          node tests/browser_smoke.cjs || result=$?
+          if [ -f .browser-results/metrics.json ]; then
+            printf '\n### Browser performance (local Chromium)\n\n```json\n' >> "$GITHUB_STEP_SUMMARY"
+            cat .browser-results/metrics.json >> "$GITHUB_STEP_SUMMARY"
+            printf '\n```\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$result"
 
       - name: Configure Pages
         uses: actions/configure-pages@v6
