@@ -11,11 +11,11 @@ Scope: the agreed 50 items; preserve the existing visual design and study data, 
 | 05 | Board preload priority | Implemented; browser measurement pending |
 | 06 | Connection-aware preload | Implemented; unit tests |
 | 07 | Analysis preloading | Implemented (one speculative chunk) |
-| 08 | Redundant requests | Improved (manifest and shared requests); measure later |
+| 08 | Redundant requests | Manifest and shared requests; real-browser warm index-request check added |
 | 09 | Memory use | Bounded caches retained; profiling pending |
 | 10 | DOM updates | Partially improved; profiling pending |
-| 11 | CSS/JS transfer size | Pending |
-| 12 | Large dataset stress testing | Pending |
+| 11 | CSS/JS transfer size | Gzip transfer budgets and metrics for JS, CSS and compact index enforced before upload |
+| 12 | Large dataset stress testing | Real-browser 50,000-row compact decoder stress test added; larger full UI stress pending |
 | 13 | Preserve answer on identical data refresh | Implemented; browser tests pending |
 | 14 | Preserve current selection | Implemented for unchanged question; further verification pending |
 | 15 | Network recovery | Bounded retry, online recovery and last-known-good analysis; browser tests pending |
@@ -42,15 +42,15 @@ Scope: the agreed 50 items; preserve the existing visual design and study data, 
 | 36 | Equity/rates/PIP consistency | Production audit: 25,806 candidate boards checked; no probability or PIP review notes |
 | 37 | Board and answer consistency | Production audit: 34,864 unique SVGs checked and 4,529 compact rows reconstructed; passed |
 | 38 | Invalid data detection | Production audit: 0 structural errors, 1 repeated identity review note; deployment succeeded |
-| 39 | PC/mobile interaction | Native pinch zoom, swipe cancellation and synthetic-click suppression implemented; device tests pending |
+| 39 | PC/mobile interaction | Native zoom and swipe guards; desktop/mobile Chromium smoke test added |
 | 40 | Accessibility | Focus indicators, live status, board description, button semantics and reduced-motion support; full audit pending |
 | 41 | Keyboard | Keyboard shortcuts, selector arrows, focus restoration, Escape handling; regression tests added |
 | 42 | English terminology | Visible backgammon terminology preserved; concise English metadata, expanded statistic tooltips and error messages |
 | 43 | SEO/OGP | Canonical URL, description, Open Graph, Twitter summary metadata and no-JS fallback implemented |
-| 44 | Incremental build | Pending |
-| 45 | Actions efficiency | Pending |
-| 46 | Regression coverage | Added accessibility, keyboard and board-description regression checks; broader work pending |
-| 47 | Real-browser tests | Pending |
-| 48 | Performance measurement | Pending |
-| 49 | Security/public data | Pending |
-| 50 | Deployment checks/recovery | Pending |
+| 44 | Incremental build | Incremental content-keyed SVG render cache; full parsing and integrity audit retained; warm build measurements pending |
+| 45 | Actions efficiency | Node 24 cache action, scoped permissions, bounded jobs, reused decision enumeration; workflow timing pending |
+| 46 | Regression coverage | Added cache, public allowlist, release budgets and browser regression gates |
+| 47 | Real-browser tests | Pinned Playwright Chromium desktop and mobile tests, three decision modes and concurrent tab persistence; first CI run pending |
+| 48 | Performance measurement | Cold/warm/check/skip/stress local timings and regression budgets in CI; first measured result pending |
+| 49 | Security/public data | Public file allowlist, content hashes, no external runtime requests test, least privilege and pinned CI-only dependency; existing source names retained |
+| 50 | Deployment checks/recovery | Build/quality/release/browser gates before Pages upload, scoped deploy job and previous successful release retained on failure |

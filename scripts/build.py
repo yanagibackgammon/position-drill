@@ -34,6 +34,7 @@ from scripts.boards import (  # noqa: E402
 from scripts.dataset import ANALYSIS_CHUNK_SIZE, compact_json, encode_question_index  # noqa: E402
 from scripts.frontend import write_frontend  # noqa: E402
 from scripts.quality import QualityAudit, valid_board, reverse_board  # noqa: E402
+from scripts.render_cache import RenderCache  # noqa: E402
 
 IMPORTS_DIR = ROOT / "imports"
 DIST_DIR = ROOT / "dist"
@@ -1389,6 +1390,8 @@ def build() -> None:
 
     imported_files = imported_source_files()
     audit = QualityAudit(DIST_DIR)
+    renderer_revision = hashlib.sha256((ROOT / "scripts/boards.py").read_bytes()).hexdigest()
+    render_cache = RenderCache(ROOT / ".build-cache" / "boards.sqlite3", render_board_svg, renderer_revision)
     rows: list[dict[str, Any]] = []
     match_summaries: list[dict[str, Any]] = []
     seen_matches: dict[str, str] = {}
@@ -1407,7 +1410,9 @@ def build() -> None:
         audit.stats["standalone_sources" if standalone else "match_sources"] += 1
         if not all_decisions:
             audit.issue("source_without_decisions", source.name, critical=False)
-        decisions = primary_decisions(source, match)
+        decisions = ([item for item in all_decisions if isinstance(item.event, Move)]
+                     if standalone and any(isinstance(item.event, Move) for item in all_decisions)
+                     else all_decisions)
         decision_indexes = {
             (item.game_number, item.move_number): index
             for index, item in enumerate(all_decisions)
@@ -1524,9 +1529,9 @@ def build() -> None:
                         else:
                             audit.issue(f"played_replay_unmatched_player_{event.player}", row["id"], critical=False)
                 quiz_render_row, quiz_marker = quiz_render_state(row)
-                row["boardImage"] = write_board_asset("boards", render_board_svg(
+                row["boardImage"] = write_board_asset("boards", render_cache.render(
                     quiz_render_row, show_pip_counts=True, on_roll_marker=quiz_marker))
-                row["quizBoardImage"] = write_board_asset("boards-quiz", render_board_svg(
+                row["quizBoardImage"] = write_board_asset("boards-quiz", render_cache.render(
                     quiz_render_row, show_pip_counts=False, on_roll_marker=quiz_marker))
 
                 if row.get("decisionKind") == "checker":
@@ -1540,7 +1545,7 @@ def build() -> None:
                         move_board_row = dict(row)
                         move_board_row["position"] = after_position
                         candidate["moveBoardImage"] = write_board_asset(
-                            "boards-moves", render_board_svg(
+                            "boards-moves", render_cache.render(
                                 move_board_row, show_pip_counts=True,
                                 move_highlights=move_highlights))
                 # Double/Take diagrams are fixed before the cube offer.
@@ -1571,6 +1576,7 @@ def build() -> None:
     audit.stats["duplicate_matches_skipped"] = len(duplicate_match_files)
     audit.stats["duplicate_xgp_skipped"] = len(duplicate_xgp_files)
     audit.finish()
+    render_cache.close()
 
     rows.sort(key=lambda row: (-float(row["errorLoss"]), row["sourceFile"], row["gameNumber"], row["moveNumber"]))
     payload = {

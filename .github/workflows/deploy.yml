@@ -10,8 +10,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: github-pages
@@ -19,12 +17,17 @@ concurrency:
 
 jobs:
   build:
+    permissions:
+      contents: read
+      pages: read
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -43,8 +46,40 @@ jobs:
           node tests/test_app_logic.js
           node tests/test_study_storage.js
 
+      - name: Restore incremental board cache
+        uses: actions/cache@v5
+        with:
+          path: .build-cache
+          key: position-drill-svg-v1-${{ hashFiles('scripts/boards.py', 'scripts/render_cache.py') }}-${{ hashFiles('imports/**') }}
+          restore-keys: |
+            position-drill-svg-v1-${{ hashFiles('scripts/boards.py', 'scripts/render_cache.py') }}-
+
       - name: Build Position Drill data and boards
         run: python scripts/build.py
+
+      - name: Verify public release and transfer budgets
+        run: python scripts/release_check.py
+
+      - name: Install pinned browser test dependency
+        run: |
+          npm install --prefix "$RUNNER_TEMP/drill-browser" --no-save --ignore-scripts --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/drill-browser/node_modules/.bin/playwright" install --with-deps chromium
+
+      - name: Real-browser regression and performance tests
+        env:
+          NODE_PATH: ${{ runner.temp }}/drill-browser/node_modules
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 --directory dist > /tmp/drill-http.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8765/ > /dev/null; then break; fi
+            sleep 1
+          done
+          node tests/browser_smoke.cjs
+          printf '\n### Browser performance (local Chromium)\n\n```json\n' >> "$GITHUB_STEP_SUMMARY"
+          cat .browser-results/metrics.json >> "$GITHUB_STEP_SUMMARY"
+          printf '\n```\n' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Configure Pages
         uses: actions/configure-pages@v6
@@ -56,6 +91,10 @@ jobs:
 
   deploy:
     needs: build
+    permissions:
+      pages: write
+      id-token: write
+    timeout-minutes: 10
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
