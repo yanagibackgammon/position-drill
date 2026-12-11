@@ -194,6 +194,30 @@ Cross-engine compatibility: Firefox and WebKit (Playwright engine builds, not ph
 
 ### Final acceptance baseline
 
-Workflow #394 (2026-12-11) passed all release gates and deployed successfully. Local Chromium timings: cold 130 ms, warm 62 ms, CHECK 48 ms, SKIP 38 ms, 50,000-row decode 57 ms, stress filter/sort/count 123 ms; zero warm index requests. Full data validation reported 4,529 positions, 25,806 candidate boards, 34,864 unique SVGs, zero structural errors and one known repeated-identity review note. All 50 agreed improvement items are closed within scope. The compatibility datasets and historic persisted filter keys remain intentional. The existing push and daily scheduled workflow remains the release gate. See `IMPROVEMENTS.md` for the final disposition, baseline, limitations and maintenance policy.
+The agreed 50 improvement items were closed on 2026-12-11. [Workflow #394](https://github.com/yanagibackgammon/position-drill/actions/runs/48732311817) passed every release gate and deployed successfully.
 
-Source root migration (2026-12-11): `imports/` was renamed to `positions/` without changing any source-relative path or binary source. The migration parent is recorded in `scripts/build.py` so Git upload/update timestamps are preserved. The one-time CI comparison checks every generated row (except clock-dependent `isNew`) against the pre-rename dataset. Study keys and storage names are unchanged.
+| Metric | Verified baseline |
+|---|---:|
+| Source XG/XGP files | 1,245 |
+| Published positions | 4,529 |
+| Candidate boards checked | 25,806 |
+| Unique SVGs checked / render cache hits | 34,864 / 34,864 |
+| Structural errors | 0 |
+| Known repeated-identity review notes | 1 |
+| Full JSON / compact index (bytes) | 20,300,908 / 1,737,616 |
+| Cold / warm board display (local Chromium) | 130 / 62 ms |
+| CHECK / SKIP (local Chromium) | 48 / 38 ms |
+| 50k decode / filter-sort-count stress | 57 / 123 ms |
+| Warm index requests | 0 |
+
+The source root was renamed from `imports/` to `positions/` without modifying the XG/XGP source files, relative paths, position identities or browser storage keys. [Workflow #396](https://github.com/yanagibackgammon/position-drill/actions/runs/48735598511) passed the full pre/post-migration dataset comparison (excluding only clock-dependent `isNew`). The one-time migration checker was retired after successful verification. The historical upload-date preservation logic and its regression test remain necessary and must be retained.
+
+### Ongoing maintenance
+
+- Add or update shareable XG/XGP files under `positions/`; the existing main-push and daily scheduled workflow builds, verifies and deploys the site.
+- Keep the established UI, question semantics, historical storage keys and compatibility datasets. Do not remove them without a separately justified, tested migration.
+- On a failed workflow, investigate the first failing gate; do not bypass tests to publish. The previous successful release remains available.
+- Compare local CI performance and quality counts to the baseline, accounting for dataset growth and runner variability. Reopen work only for observed defects, material regressions, new requirements or dependency/security issues.
+- Structural data errors, missing assets, persistence regressions and failed browser smoke tests are release blockers. The known repeated historical XGID is intentionally retained as a review note.
+
+The acceptance scope does not include physical-device testing, formal accessibility certification, full offline navigation, comprehensive memory-leak certification or public-network performance measurements. Completion does not guarantee absence of every defect.
