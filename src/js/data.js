@@ -262,7 +262,8 @@ async function syncPositions({ initial = false, payload = null } = {}) {
     if (replacement && previous.analysisPath && previous.analysisPath === replacement.analysisPath
         && previous.boardImage === replacement.boardImage
         && previous.quizBoardImage === replacement.quizBoardImage
-        && positionMatchesActiveFilters(replacement, state.currentKind)) {
+        && positionMatchesActiveFilters(replacement, state.currentKind)
+        && (state.sortMode !== "similar" || activePool().some(p=>p.id===replacement.id))) {
       // Keep the same object for in-flight analysis and selected candidate, but
       // adopt updated index metadata (e.g. source date/New flag).
       Object.assign(previous, replacement);

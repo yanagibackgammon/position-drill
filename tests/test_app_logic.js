@@ -1565,3 +1565,44 @@ run("Board description includes side-relative checker locations without hidden a
   assert.match(description,/Dice 6 and 5/);
   assert.doesNotMatch(description,/PIP|equity|best/i);
 });
+
+run("Similar: transport distance, direction, context, and deterministic ranking", () => {
+  evaluate(`
+    const simBoard=Array(26).fill(0);
+    for(const [p,n] of [[24,2],[13,5],[8,3],[6,5]]){simBoard[p]=n;simBoard[25-p]=-n;}
+    const simNear=simBoard.slice();simNear[8]--;simNear[7]++;
+    const simFar=simBoard.slice();simFar[24]-=2;simFar[20]+=2;simFar[13]-=3;simFar[10]+=3;
+    const simBase={decisionKind:"checker",decisionType:"checker",matchLength:7,playerScore:2,opponentScore:3,cubeValue:1,cubeOwner:"center",diceValues:[6,1],classification:"Position"};
+    const simA={...simBase,id:"A",xgid:"A",position:simBoard};
+    const simB={...simBase,id:"B",xgid:"B",position:simNear};
+    const simC={...simBase,id:"C",xgid:"C",position:simFar};
+    const simDuplicate={...simA,id:"duplicate"};
+    const simOther={...simA,id:"other",decisionKind:"double",decisionType:"cube"};
+    const simUnlimited={...simA,id:"money",matchLength:0};
+    const simDice={...simA,id:"dice",diceValues:[1,6]};
+    const simScore={...simA,id:"score",playerScore:6,opponentScore:0};
+    state.positions=[simA,simC,simDuplicate,simB,simOther];state.currentKind="checker";
+    state.matchType="all";state.filters={task:false,unanswered:false,new:false};
+    state.folderFilters=[];state.gamePhaseFilters=[];state.sortMode="similar";state.similarAnchorId="A";
+    state.errorThreshold=50;
+  `);
+  assert.equal(evaluate("similarityDistance(simA,simA)"),0);
+  assert.equal(evaluate("similarityDistance(simA,simDice)"),0);
+  assert.equal(evaluate("similarityDistance(simA,simOther)"),Infinity);
+  assert.ok(evaluate("similarityDistance(simA,simB)<similarityDistance(simA,simC)"));
+  assert.ok(evaluate("similarityDistance(simA,simUnlimited)>0"));
+  assert.ok(evaluate("similarityDistance(simA,simScore)>0"));
+  assert.deepEqual(Array.from(evaluate("orderedPositions(activePool()).map(p=>p.id)")),["B","C"]);
+  assert.equal(evaluate("nextPositionForCurrentSort(activePool(), 'B').id"),"C");
+  assert.equal(evaluate("nextPositionForCurrentSort([simC], 'B').id"),"C");
+  assert.equal(evaluate("nextPositionForCurrentSort(activePool(), 'C').id"),"B");
+  assert.equal(evaluate("state.similarAnchorId"),"A");
+  evaluate('state.sortMode="random";state.similarAnchorId=""');
+});
+run("Similar: Take/Pass uses the responder board and score; cube ignores dice",()=>{
+  evaluate(`
+    const simTakeA={...simA,decisionType:"cube",decisionKind:"take",quizPosition:simBoard,quizPlayerScore:3,quizOpponentScore:2};
+    const simTakeB={...simTakeA,position:simFar,diceValues:[2,2],playerScore:6,opponentScore:0};
+  `);
+  assert.equal(evaluate("similarityDistance(simTakeA,simTakeB)"),0);
+});

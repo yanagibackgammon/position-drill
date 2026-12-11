@@ -280,6 +280,7 @@ function saveSettings() {
     sourceFolder: state.folderFilters[0] || "",
     sortMode: state.sortMode,
     sortDirection: state.sortDirection,
+    similarAnchorId: state.sortMode === "similar" ? state.similarAnchorId : "",
     errorThreshold: state.errorThreshold,
     gamePhaseFilters: state.gamePhaseFilters.slice(),
     filterModeVersion: FILTER_MODE_VERSION,

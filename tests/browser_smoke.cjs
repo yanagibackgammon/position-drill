@@ -254,6 +254,43 @@ async function main() {
       await check(page);
       assert.equal(await page.evaluate(() => state.current.decisionKind),kind);
     }
+    // Similar: fixed anchor, exact ordering, persisted setting and history.
+    await page.evaluate(()=>setKind("checker"));
+    await ready(page);
+    const anchor=await page.evaluate(()=>state.current.id);
+    const historyBefore=await page.evaluate(()=>cachedTotalRecord().correct);
+    await page.locator("#sort-button").click();
+    await page.locator('[data-sort-section="order"] summary').click();
+    const simStart=performance.now();
+    await page.locator('[data-sort-mode="similar"]').click();
+    await page.waitForFunction(id=>state.sortMode==="similar"&&state.similarAnchorId===id&&state.current?.id!==id,anchor);
+    await ready(page);
+    metrics.similarMs=Math.round(performance.now()-simStart);
+    assert.ok(metrics.similarMs<5000,"Similar selection exceeded local budget");
+    assert.equal(await page.locator('[data-sort-mode="similar"]').getAttribute("aria-pressed"),"true");
+    await page.keyboard.press("Escape");
+    const ranked=await page.evaluate(()=>orderedPositions(activePool()).slice(0,3).map(p=>p.id));
+    assert.ok(ranked.length>=3);
+    assert.equal(await page.evaluate(()=>state.current.id),ranked[0]);
+    await page.locator("#next-button").click();
+    await page.waitForFunction(id=>state.current?.id===id,ranked[1]);
+    assert.equal(await page.evaluate(()=>state.similarAnchorId),anchor);
+    await page.reload({waitUntil:"domcontentloaded"});
+    await ready(page);
+    assert.equal(await page.evaluate(()=>state.sortMode),"similar");
+    assert.equal(await page.evaluate(()=>state.similarAnchorId),anchor);
+    assert.equal(await page.evaluate(()=>cachedTotalRecord().correct),historyBefore);
+    const newAnchor=await page.evaluate(()=>state.current.id);
+    await page.evaluate(()=>setSortMode("similar"));
+    await ready(page);
+    assert.equal(await page.evaluate(()=>state.similarAnchorId),newAnchor);
+    assert.notEqual(await page.evaluate(()=>state.current.id),newAnchor);
+    await page.evaluate(()=>setKind("double"));
+    await ready(page);
+    assert.equal(await page.evaluate(()=>similarAnchorPosition()?.decisionKind),"double");
+    assert.notEqual(await page.evaluate(()=>state.current.id),await page.evaluate(()=>state.similarAnchorId));
+    await page.evaluate(()=>setSortMode("random"));
+    await ready(page);
     // Stress only the actual compact decoder, without altering study state.
     const stress = await page.evaluate(async () => {
       const raw = await (await fetch(INDEX_URL)).json();

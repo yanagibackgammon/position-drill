@@ -17,6 +17,7 @@ async function start() {
   state.matchType = normalizeMatchTypeForKind(state.currentKind, state.matchType);
   if (SORT_MODE_ORDER.includes(settings.sortMode)) state.sortMode = settings.sortMode;
   if (SORT_DIRECTION_ORDER.includes(settings.sortDirection)) state.sortDirection = settings.sortDirection;
+  if (state.sortMode === "similar" && typeof settings.similarAnchorId === "string") state.similarAnchorId = settings.similarAnchorId;
   state.errorThreshold = normalizeErrorThreshold(settings.errorThreshold);
   state.gamePhaseFilters = normalizeGamePhaseFilters(settings.gamePhaseFilters);
   if (Number(settings.filterModeVersion) >= 2) {

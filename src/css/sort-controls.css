@@ -185,3 +185,9 @@ body.folder-modal-open { overflow: auto; }
   overflow-y: visible;
 }
 
+
+/* Similar is the fourth sort choice; leave the other three-button groups unchanged. */
+.similarity-sort-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.similarity-sort-row .sort-mode-button { min-height: 56px; }
+.similarity-sort-row .sort-mode-button:nth-child(2n) { border-right: 0; }
+.similarity-sort-row .sort-mode-button:nth-child(-n+2) { border-bottom: 1px solid var(--line); }

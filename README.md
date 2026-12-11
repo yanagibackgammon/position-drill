@@ -15,7 +15,7 @@ Position Drill is self-contained in one repository.
 - `LICENSES/` — third-party license notices
 - `config.json` — build thresholds and display metadata
 - `index.html` — page markup; `app.js` — startup entry fragment; `styles.css` — base CSS
-- `src/js/` — ten ordered frontend source fragments; `src/css/` — sort layout, controls and sections
+- `src/js/` — eleven ordered frontend source fragments; `src/css/` — sort layout, controls and sections
 - `src/assets.json` — authoritative frontend assembly order
 - `.github/workflows/deploy.yml` — GitHub Pages build/deploy workflow
 
@@ -57,6 +57,9 @@ The Sort modal offers exactly one active position order at a time.
 - `Random`: existing random drill order (default, first button).
 - `Filename ↓ / Filename ↑`: selecting Filename starts descending; pressing the active button toggles descending/ascending. Positions from the same file keep Game/Move order.
 - `Date Added ↓ / Date Added ↑`: selecting Date Added starts newest-first; pressing the active button toggles newest-first/oldest-first.
+- `Similar`: rank eligible questions by distance to the currently displayed question. The reference stays fixed across SKIP, answers, filters and reloads; selecting Similar again replaces it with the displayed question. A decision-type change or missing reference starts a new group from the first eligible valid board. Identical IDs/XGIDs are excluded. Existing filters still apply. If no other position qualifies, the regular empty state appears.
+
+Similar is a heuristic, not a validated strategic-equivalence score. Checker Play weights: checker distribution 40%, structural features/tags 25%, PIP and lead 15%, score 10%, cube 5%, dice 5%. Cube decisions use 40/25/10/20/5/0 respectively. The metric uses original player-relative boards (responder view for Take/Pass), checker transport and occupancy, anchors/prime/blots/home-board features, race/contact distinction, away scores, cube owner and unordered dice. No candidate answer, error severity or study history enters the distance. Distance values are computed on demand and cached per anchor, with stable ID tie-breaking. No server or new dataset fields are needed.
 
 The selected order is persisted in browser settings and composes with all filters below. Match Play is the non-DMP point-match filter; DMP is listed separately for Checker Play.
 
@@ -166,6 +169,7 @@ Edit the owning fragment, not the generated `dist/app.js`. The fragments share a
 | `src/js/core.js` | Shared constants, state and DOM references |
 | `src/js/storage.js` | Browser storage, study persistence and progress identity |
 | `src/js/filters.js` | Position classification, filters and ordering |
+| `src/js/similarity.js` | Original-board feature extraction and Similar ranking |
 | `src/js/boards.js` | Board URLs, cache and adaptive preloading |
 | `src/js/analysis.js` | Analysis formatting, PIP counts and markup |
 | `src/js/records.js` | Study totals and daily counters |

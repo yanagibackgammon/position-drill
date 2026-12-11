@@ -57,7 +57,7 @@ const FILTER_LABELS = {
 const KIND_ORDER = ["checker", "double", "take"];
 const MATCH_TYPE_ORDER = ["all", "point", "dmp", "unlimited"];
 const CUBE_MATCH_TYPE_ORDER = ["all", "point", "unlimited"];
-const SORT_MODE_ORDER = ["random", "filename", "added"];
+const SORT_MODE_ORDER = ["random", "filename", "added", "similar"];
 const SORT_DIRECTION_ORDER = ["desc", "asc"];
 const ERROR_THRESHOLDS = [20, 50, 100];
 const DEFAULT_ERROR_THRESHOLD = 50;
@@ -82,6 +82,7 @@ const state = {
   folderFilters: [],
   sortMode: "random",
   sortDirection: "desc",
+  similarAnchorId: "",
   errorThreshold: DEFAULT_ERROR_THRESHOLD,
   gamePhaseFilters: [],
 };

@@ -50,6 +50,7 @@ function resetCurrentSelection() {
 
 function setKind(kind) {
   if (!KIND_ORDER.includes(kind)) return;
+  if (kind !== state.currentKind && state.sortMode === "similar") state.similarAnchorId = "";
   state.currentKind = kind;
   state.matchType = normalizeMatchTypeForKind(kind, state.matchType);
   resetCurrentSelection();
@@ -105,6 +106,7 @@ function updateSortModalCounts() {
 
 function sortModeButtonLabel(mode, active = mode === state.sortMode) {
   if (mode === "random") return "Random";
+  if (mode === "similar") return "Similar";
   const prefix = mode === "filename" ? "Filename" : "Date Added";
   const direction = active ? state.sortDirection : "desc";
   return `${prefix} ${direction === "asc" ? "↑" : "↓"}`;
@@ -128,6 +130,16 @@ function setSortMode(mode) {
     return;
   }
 
+  if (mode === "similar") {
+    if (state.current && similarityFeatures(state.current)) state.similarAnchorId = state.current.id;
+    state.sortMode = "similar";
+    state.sortDirection = "desc";
+    resetCurrentSelection();
+    syncSortModeButtons();
+    saveSettings();
+    renderCurrent();
+    return;
+  }
   if (mode === state.sortMode) {
     if (mode === "random") {
       syncSortModeButtons();
@@ -137,6 +149,7 @@ function setSortMode(mode) {
   } else {
     state.sortMode = mode;
     state.sortDirection = "desc";
+    state.similarAnchorId = "";
   }
 
   resetCurrentSelection();

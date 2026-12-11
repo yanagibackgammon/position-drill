@@ -92,6 +92,7 @@ class UIContractTests(unittest.TestCase):
             ("random", "true", "Random"),
             ("filename", "false", "Filename ↓"),
             ("added", "false", "Date Added ↓"),
+            ("similar", "false", "Similar"),
         ])
 
     def test_accessibility_and_search_metadata_contract(self):

@@ -151,6 +151,8 @@ function refillBoardQueue(pool = activePool()) {
 }
 
 function queuedNextPosition(pool = activePool()) {
+  // Preload the queue, but do not use stale order after study filters change.
+  if (state.sortMode === "similar") return nextPositionForCurrentSort(pool, state.current?.id || null);
   const activeIds = new Set(pool.map((position) => position.id));
 
   while (state.boardQueue.length) {

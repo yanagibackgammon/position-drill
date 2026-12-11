@@ -239,7 +239,8 @@ function filteredPositionsForKind(kind) {
 }
 
 function activePool() {
-  return filteredPositionsForKind(state.currentKind);
+  const pool = filteredPositionsForKind(state.currentKind);
+  return state.sortMode === "similar" ? similarCandidates(pool) : pool;
 }
 
 function randomPosition(pool, avoidId = null) {
@@ -303,17 +304,18 @@ function comparePositionsByAddedDate(left, right, direction = "desc") {
 let orderedPoolCache = null;
 
 function orderedPositions(pool, mode = state.sortMode, direction = state.sortDirection) {
-  if (mode !== "filename" && mode !== "added") return pool.slice();
+  if (mode !== "filename" && mode !== "added" && mode !== "similar") return pool.slice();
+  const anchor = mode === "similar" ? similarAnchorPosition() : null;
   const cached = orderedPoolCache;
-  if (cached && cached.mode === mode && cached.direction === direction
+  if (cached && cached.mode === mode && cached.direction === direction && cached.anchor === anchor
       && cached.input.length === pool.length
       && cached.input.every((position, index) => position === pool[index])) {
     return cached.output.slice();
   }
-  const output = pool.slice().sort(mode === "filename"
+  const output = mode === "similar" ? orderSimilarPositions(pool) : pool.slice().sort(mode === "filename"
     ? (left, right) => comparePositionsByFilename(left, right, direction)
     : (left, right) => comparePositionsByAddedDate(left, right, direction));
-  orderedPoolCache = { mode, direction, input: pool.slice(), output };
+  orderedPoolCache = { mode, direction, anchor, input: pool.slice(), output };
   return output.slice();
 }
 
@@ -329,7 +331,16 @@ function nextPositionForCurrentSort(pool, currentId = null) {
 
   const ordered = orderedPositions(pool);
   const index = ordered.findIndex((position) => position.id === currentId);
-  if (index < 0) return ordered[0] || null;
+  if (index < 0) {
+    // A Review/Unanswered answer may remove the previous question from
+    // the pool. Continue forward in the fixed anchor's ranking.
+    if (state.sortMode === "similar" && currentId) {
+      const anchor = similarAnchorPosition();
+      const previous = state.positions.find(p=>p.id===currentId);
+      if (anchor && previous) return ordered.find(p=>compareSimilarPositions(anchor,previous,p)<0) || ordered[0] || null;
+    }
+    return ordered[0] || null;
+  }
   return ordered[(index + 1) % ordered.length] || ordered[0] || null;
 }
 
