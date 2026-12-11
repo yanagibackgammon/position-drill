@@ -255,6 +255,7 @@ function renderFolderModal() {
   syncGamePhaseButtons();
   syncSortSectionSummaries();
   const { filters, counts } = folderFilterCatalog();
+  const previousFocus = document.activeElement?.dataset?.folderFilter;
   elements.folderModalList.innerHTML = filters.map((filter) => {
     const selected = state.folderFilters.includes(filter);
     const depth = filter === ROOT_FOLDER_FILTER ? 0 : Math.max(0, filter.split("/").length - 1);
@@ -262,13 +263,17 @@ function renderFolderModal() {
     const label = folderFilterDisplayLabel(filter);
     return `
       <button type="button" class="folder-option ${selected ? "is-selected" : ""}"
-        data-folder-filter="${escapeHTML(filter)}" role="option" aria-selected="${selected}"
-        title="${escapeHTML(fullLabel)}" style="--folder-depth:${depth}">
+        data-folder-filter="${escapeHTML(filter)}" aria-pressed="${selected}"
+        title="${escapeHTML(fullLabel)}" aria-label="${escapeHTML(fullLabel)}, ${counts.get(filter) || 0} positions" style="--folder-depth:${depth}">
         <span class="folder-option-mark" aria-hidden="true">${selected ? "✓" : ""}</span>
         <span class="folder-option-label">${escapeHTML(label)}</span>
         <span class="folder-option-count">${counts.get(filter) || 0}</span>
       </button>`;
   }).join("");
+  if (previousFocus != null) {
+    [...elements.folderModalList.querySelectorAll("[data-folder-filter]")]
+      .find(button => button.dataset.folderFilter === previousFocus)?.focus?.({ preventScroll: true });
+  }
 }
 
 function positionFolderModalBelowMenu() {
@@ -341,33 +346,32 @@ function setFolderFilter(filter) {
   renderFolderModal();
 }
 
-function installSmartphoneZoomGuard() {
-  const smartphone = window.matchMedia(SMARTPHONE_MEDIA_QUERY);
-  const preventGesture = (event) => {
-    if (smartphone.matches) event.preventDefault();
-  };
+function keyboardAction(event) {
+  if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return null;
+  const key = String(event.key || "").toLowerCase();
+  if (key === "escape" && !elements.folderModal.hidden) return "closeFilters";
+  if (event.target?.closest?.("button, a, input, textarea, select, summary, [role=button], [contenteditable=true]")) return null;
+  if (!elements.folderModal.hidden) return key === "f" ? "closeFilters" : null;
+  if (key === "f") return "filters";
+  if (!state.current || elements.card.hidden || judging) return null;
+  if (key === "n" || key === "arrowright") return "skip";
+  if (key === "p" && !state.answered) return "pip";
+  if (!state.answered && (key === "enter" || key === " ")) return "check";
+  if (state.answered && (key === "1" || key === "c")) return "correct";
+  if (state.answered && (key === "2" || key === "w")) return "wrong";
+  return null;
+}
 
-  ["gesturestart", "gesturechange", "gestureend", "dblclick"].forEach((type) => {
-    document.addEventListener(type, preventGesture, { passive: false });
-  });
-
-  document.addEventListener("touchmove", (event) => {
-    if (smartphone.matches && event.touches.length > 1) event.preventDefault();
-  }, { passive: false });
-
-  let lastTouchEnd = 0;
-  let lastTouchTarget = null;
-  document.addEventListener("touchend", (event) => {
-    if (!smartphone.matches) return;
-
-    const now = Date.now();
-    const sameTarget = event.target === lastTouchTarget;
-    if (sameTarget && now - lastTouchEnd < DOUBLE_TAP_GUARD_MS) {
-      event.preventDefault();
-    }
-    lastTouchEnd = now;
-    lastTouchTarget = event.target;
-  }, { passive: false });
+function handleDrillKeyboard(event) {
+  const action = keyboardAction(event);
+  if (!action) return;
+  event.preventDefault();
+  if (action === "closeFilters") closeFolderModal();
+  else if (action === "filters") openFolderModal();
+  else if (action === "skip") selectNext();
+  else if (action === "pip") togglePreAnswerPip();
+  else if (action === "check" && !elements.answerButton.disabled) showAnswer();
+  else if (action === "correct" || action === "wrong") judge(action);
 }
 
 function installEvents() {
@@ -392,8 +396,21 @@ function installEvents() {
     if (elements.folderModal && !elements.folderModal.hidden) positionFolderModalBelowMenu();
   });
 
-  elements.kindSelector.addEventListener("click", () => cycleKind(1));
-  elements.matchSelector.addEventListener("click", () => cycleMatchType(1));
+  const swipeSuppressUntil = { kind: 0, match: 0 };
+  elements.kindSelector.addEventListener("click", () => {
+    if (Date.now() >= swipeSuppressUntil.kind) cycleKind(1);
+  });
+  elements.matchSelector.addEventListener("click", () => {
+    if (Date.now() >= swipeSuppressUntil.match) cycleMatchType(1);
+  });
+  document.addEventListener("keydown", handleDrillKeyboard);
+  for (const [button, selector] of [[elements.kindSelector, "kind"], [elements.matchSelector, "match"]]) {
+    button.addEventListener("keydown", event => {
+      if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key) || event.repeat) return;
+      event.preventDefault();
+      cycleSelector(selector, ["ArrowUp", "ArrowLeft"].includes(event.key) ? -1 : 1);
+    });
+  }
 
   elements.filterButtons.forEach((button) => {
     button.addEventListener("click", () => toggleFilter(button.dataset.filter));
@@ -403,6 +420,7 @@ function installEvents() {
     let startPoint = null;
 
     slot.addEventListener("touchstart", (event) => {
+      startPoint = null;
       if (!smartphone.matches || event.touches.length !== 1) return;
       const touch = event.touches[0];
       startPoint = { x: touch.clientX, y: touch.clientY };
@@ -425,8 +443,11 @@ function installEvents() {
       startPoint = null;
 
       if (Math.abs(dy) < SELECTOR_SWIPE_THRESHOLD_PX || Math.abs(dy) <= Math.abs(dx)) return;
+      swipeSuppressUntil[selector] = Date.now() + DOUBLE_TAP_GUARD_MS;
+      if (event.cancelable) event.preventDefault();
       cycleSelector(selector, dy < 0 ? 1 : -1);
-    }, { passive: true });
+    }, { passive: false });
+    slot.addEventListener("touchcancel", () => { startPoint = null; }, { passive: true });
   };
 
   installSelectorSwipe(elements.kindSelectorSlot, "kind");
@@ -437,6 +458,11 @@ function installEvents() {
   elements.wrongButton.addEventListener("click", () => judge("wrong"));
   elements.nextButton.addEventListener("click", selectNext);
   elements.summaryAnalysis.addEventListener("click", togglePreAnswerPip);
+  elements.summaryAnalysis.addEventListener("keydown", event => {
+    if (event.target !== elements.summaryAnalysis || state.answered || !["Enter", " "].includes(event.key) || event.repeat) return;
+    event.preventDefault();
+    togglePreAnswerPip();
+  });
   elements.actionAnalysis.addEventListener("click", handleCheckerCandidateInteraction);
   elements.actionAnalysis.addEventListener("keydown", handleCheckerCandidateInteraction);
   elements.actionAnalysis.addEventListener("click", handleCubeCandidateInteraction);

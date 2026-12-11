@@ -64,8 +64,14 @@ function checkerCandidatePipCounts(position, candidate) {
   return pipCounts(position);
 }
 
+const STAT_LABELS = Object.freeze({
+  ML: "Match length", CB: "Cube value", BK: "Black score", WH: "White score",
+  PIP: "Pip count", W: "Win probability", GW: "Gammon win probability (including backgammons)",
+  BG: "Backgammon win probability",
+});
+
 function statLine(label, value, extraClass = "", valueClass = "") {
-  return `<div class="stat-line ${extraClass}"><span class="stat-label">${escapeHTML(label)}</span><span class="stat-value ${valueClass}">${value}</span></div>`;
+  return `<div class="stat-line ${extraClass}" title="${escapeHTML(STAT_LABELS[label] || label)}"><span class="stat-label">${escapeHTML(label)}</span><span class="stat-value ${valueClass}">${value}</span></div>`;
 }
 
 function pipDisplayValues(pips) {

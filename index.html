@@ -2,10 +2,21 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0c1013">
-  <title>POSITION DRILL</title>
+  <title>POSITION DRILL | Backgammon Practice</title>
+  <meta name="description" content="Practice backgammon checker play and cube decisions with analysed positions. Filter by game type, study history and position type, and track your progress locally.">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://yanagibackgammon.github.io/position-drill/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="YANAGI Backgammon">
+  <meta property="og:title" content="POSITION DRILL | Backgammon Practice">
+  <meta property="og:description" content="Practise checker play, doubling decisions and take/pass decisions using analysed backgammon positions.">
+  <meta property="og:url" content="https://yanagibackgammon.github.io/position-drill/">
+  <meta property="og:image" content="https://yanagibackgammon.github.io/position-drill/apple-touch-icon.png">
+  <meta property="og:image:alt" content="Position Drill app icon">
+  <meta name="twitter:card" content="summary">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
@@ -23,6 +34,10 @@
 
   <main>
     <p id="study-storage-status" role="status" hidden></p>
+    <p id="drill-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+    <p id="board-description" class="sr-only"></p>
+    <p id="keyboard-help" class="sr-only">Keyboard shortcuts: Enter or Space to check; 1 or C for correct; 2 or W for incorrect; N or Right Arrow to skip; P to toggle pip counts; F to open or close filters. Shortcuts apply when the page, rather than an interactive control, has focus.</p>
+    <noscript><p>Position Drill requires JavaScript to load backgammon positions and record your practice.</p></noscript>
     <section class="controls" aria-label="Drill settings">
       <div class="menu-bar">
         <div class="menu-position-count" aria-label="Matching positions">
@@ -44,15 +59,15 @@
           </button>
         </div>
 
-        <button id="sort-button" type="button" class="menu-bar-cell sort-button" aria-haspopup="dialog" aria-controls="folder-modal" aria-expanded="false" aria-label="Open sort and filter menu"><span class="menu-toggle-icon" aria-hidden="true"><i></i><i></i><i></i></span></button>
+        <button id="sort-button" type="button" class="menu-bar-cell sort-button" aria-haspopup="dialog" aria-keyshortcuts="F" aria-controls="folder-modal" aria-expanded="false" aria-label="Open sort and filter menu"><span class="menu-toggle-icon" aria-hidden="true"><i></i><i></i><i></i></span></button>
       </div>
     </section>
 
-    <section id="quiz-card" class="quiz-card" aria-live="polite">
+    <section id="quiz-card" class="quiz-card" aria-label="Practice position" aria-describedby="keyboard-help">
       <div class="quiz-layout">
         <div class="position-column">
           <div class="board-wrap">
-            <img id="board-image" alt="Backgammon drill position" loading="eager" decoding="async" fetchpriority="high">
+            <img id="board-image" alt="Backgammon drill position" aria-describedby="board-description" loading="eager" decoding="async" fetchpriority="high">
           </div>
 
         </div>
@@ -61,18 +76,18 @@
           <section id="answer-panel" class="answer-panel">
             <div class="analysis-section">
               <div class="analysis-grid">
-                <div id="action-analysis" class="action-analysis"></div>
-                <div id="summary-analysis" class="summary-analysis"></div>
+                <div id="action-analysis" class="action-analysis" role="group" aria-label="Analysis choices"></div>
+                <div id="summary-analysis" class="summary-analysis" role="group" aria-label="Game information and win probabilities"></div>
               </div>
             </div>
 
             <div class="judge-area">
-              <button id="answer-button" class="primary-button answer-button" type="button">CHECK</button>
+              <button id="answer-button" class="primary-button answer-button" type="button" aria-keyshortcuts="Enter Space" aria-label="Check analysis">CHECK</button>
               <div id="judge-buttons" class="judge-buttons" hidden>
-                <button id="correct-button" class="judge-button correct-button" type="button" aria-label="Correct" aria-pressed="false">○</button>
-                <button id="wrong-button" class="judge-button wrong-button" type="button" aria-label="Incorrect" aria-pressed="false">×</button>
+                <button id="correct-button" class="judge-button correct-button" type="button" aria-label="Mark correct" aria-keyshortcuts="1 C">○</button>
+                <button id="wrong-button" class="judge-button wrong-button" type="button" aria-label="Mark incorrect" aria-keyshortcuts="2 W">×</button>
               </div>
-              <button id="next-button" class="primary-button next-button" type="button">SKIP</button>
+              <button id="next-button" class="primary-button next-button" type="button" aria-keyshortcuts="N ArrowRight" aria-label="Skip to next position">SKIP</button>
             </div>
 
           </section>
@@ -104,7 +119,7 @@
     </div>
   </main>
 
-  <div id="folder-modal" class="folder-modal" role="dialog" aria-modal="true" aria-label="Sort and filter positions" hidden>
+  <div id="folder-modal" class="folder-modal" role="dialog" aria-modal="false" aria-label="Sort and filter positions" hidden>
     <div class="folder-modal-panel">
       <div class="sort-modal-filters">
         <div class="sort-all-option" aria-label="All positions">
@@ -165,10 +180,10 @@
             <div class="sort-mode-row" role="group" aria-label="Position types: opening, racing and bearing off">
               <button type="button" class="sort-mode-button" data-game-phase="opening" aria-pressed="false">Opening</button>
               <button type="button" class="sort-mode-button" data-game-phase="race" aria-pressed="false">Race</button>
-              <button type="button" class="sort-mode-button" data-game-phase="bearoff" aria-pressed="false" title="At least one player can bear off">Bear-off</button>
+              <button type="button" class="sort-mode-button" data-game-phase="bearoff" aria-pressed="false" title="At least one player has all remaining checkers in their home board">Bear-off</button>
             </div>
             <div class="sort-mode-row" role="group" aria-label="Position types: holding games, backgames and primes">
-              <button type="button" class="sort-mode-button" data-game-phase="holding" aria-pressed="false" title="A holding-game position">Holding Game</button>
+              <button type="button" class="sort-mode-button" data-game-phase="holding" aria-pressed="false" title="A defensive anchor with a racing deficit">Holding Game</button>
               <button type="button" class="sort-mode-button" data-game-phase="backgame" aria-pressed="false">Backgame</button>
               <button type="button" class="sort-mode-button" data-game-phase="prime" aria-pressed="false">Prime</button>
             </div>
@@ -185,7 +200,7 @@
             <span id="sort-section-folder-value" class="sort-section-value">None</span>
           </summary>
           <div class="sort-section-body">
-            <div id="folder-modal-list" class="folder-modal-list" role="listbox" aria-label="Source folders"></div>
+            <div id="folder-modal-list" class="folder-modal-list" role="group" aria-label="Source folder filters"></div>
           </div>
         </details>
       </div>

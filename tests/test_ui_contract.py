@@ -94,6 +94,16 @@ class UIContractTests(unittest.TestCase):
             ("added", "false", "Date Added ↓"),
         ])
 
+    def test_accessibility_and_search_metadata_contract(self):
+        self.assertIn('name="viewport" content="width=device-width, initial-scale=1"', INDEX)
+        self.assertNotIn("user-scalable=no", INDEX)
+        self.assertIn('id="drill-status"', INDEX)
+        self.assertIn('aria-describedby="board-description"', INDEX)
+        self.assertIn('rel="canonical" href="https://yanagibackgammon.github.io/position-drill/"', INDEX)
+        self.assertIn('property="og:title"', INDEX)
+        self.assertIn("prefers-reduced-motion", STYLES)
+        self.assertIn("button:focus-visible", STYLES)
+
     def test_removed_legacy_menu_classes_do_not_return(self):
         legacy = (
             "filter-tab",

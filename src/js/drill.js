@@ -12,11 +12,59 @@ function sourceFileLabel(position) {
     : source;
 }
 
+function describeBoard(position, candidate = null) {
+  const points = candidate?.positionAfter || (position?.decisionKind === "take" && Array.isArray(position.quizPosition)
+    ? position.quizPosition : position?.position);
+  if (!Array.isArray(points) || points.length !== 26) return "";
+  const sides = [1, -1].map(sign => {
+    const occupied = [];
+    let count = 0;
+    for (let p=1; p<=24; p++) {
+      const n = Math.max(0, sign * Number(points[sign === 1 ? p : 25-p] || 0));
+      if (n) { occupied.push(`point ${p}: ${n}`); count += n; }
+    }
+    const bar = Math.max(0, sign * Number(points[sign === 1 ? 25 : 0] || 0));
+    count += bar;
+    return `${sign === 1 ? "Black" : "White"}: ${occupied.join(", ") || "no checkers on points"}; bar ${bar}; borne off ${Math.max(0, 15-count)}.`;
+  });
+  const turn = position.decisionKind === "take" ? "White on roll; Black to respond." : "Black on roll.";
+  const dice = Array.isArray(position.diceValues) && position.diceValues.length === 2
+    ? ` Dice ${position.diceValues.join(" and ")}.` : "";
+  const cube = position.isCrawford ? " Crawford game." : ` Cube ${position.cubeValue ?? 1}.`;
+  return `${turn}${dice}${cube} ${sides.join(" ")}`;
+}
+
+function setBoardDescription(position, candidate = null) {
+  const node = document.getElementById("board-description");
+  if (node) node.textContent = describeBoard(position, candidate);
+}
+
+function announceDrill(message) {
+  const node = document.getElementById("drill-status");
+  if (node) node.textContent = message;
+}
+
+function syncAnswerAccessibility() {
+  elements.actionAnalysis.setAttribute("aria-hidden", String(!state.answered));
+  elements.actionAnalysis.querySelectorAll("[data-checker-candidate-index], [data-cube-candidate-index]").forEach(row => {
+    const checker = row.dataset.checkerCandidateIndex != null;
+    const index = Number(checker ? row.dataset.checkerCandidateIndex : row.dataset.cubeCandidateIndex);
+    const selected = index === (checker ? state.selectedCheckerCandidateIndex : state.selectedCubeCandidateIndex);
+    row.setAttribute("tabindex", state.answered ? "0" : "-1");
+    row.setAttribute("aria-pressed", String(selected));
+  });
+  elements.summaryAnalysis.setAttribute("aria-label", state.answered
+    ? "Game information and win probabilities" : "Game information; pip counts can be toggled");
+  elements.summaryAnalysis.setAttribute("tabindex", "0");
+  elements.summaryAnalysis.setAttribute("aria-keyshortcuts", "P");
+}
+
 function populateAnswerData() {
   if (!state.current) return;
   elements.actionAnalysis.innerHTML = actionAnalysisHTML(state.current);
   elements.summaryAnalysis.innerHTML = summaryAnalysisHTML(state.current);
   elements.sourceFile.textContent = sourceFileLabel(state.current);
+  syncAnswerAccessibility();
 }
 
 function resetSummaryTextScroll() {
@@ -44,6 +92,8 @@ function selectCheckerCandidate(index) {
     resetSummaryTextScroll();
     elements.board.src = absoluteBoardUrl(state.current, { showPip: true });
     elements.board.alt = `${KIND_LABELS.checker} quiz position`;
+    setBoardDescription(state.current);
+    syncAnswerAccessibility();
     return;
   }
 
@@ -61,9 +111,13 @@ function selectCheckerCandidate(index) {
   if (moveBoardUrl) {
     elements.board.src = moveBoardUrl;
     elements.board.alt = `Position after ${candidate.action || "the checker play"}`;
+    const description = document.getElementById("board-description");
+    if (description) description.textContent = `Candidate result: ${candidate.action || "checker play"}. Black pip count ${candidate.pipBlack ?? "unavailable"}; White pip count ${candidate.pipWhite ?? "unavailable"}.`;
   } else {
     elements.board.src = absoluteBoardUrl(state.current, { showPip: true });
+    setBoardDescription(state.current);
   }
+  syncAnswerAccessibility();
 }
 
 function selectCubeCandidate(index) {
@@ -94,6 +148,7 @@ function selectCubeCandidate(index) {
     resetSummaryTextScroll();
     elements.board.src = absoluteBoardUrl(state.current, { showPip: true });
     elements.board.alt = `${KIND_LABELS[state.current.decisionKind] || "Cube Action"} quiz position`;
+    syncAnswerAccessibility();
     return;
   }
 
@@ -168,8 +223,7 @@ function resetAnswerUI() {
   elements.answerButton.disabled = false;
   elements.judgeButtons.hidden = true;
   elements.nextButton.hidden = false;
-  elements.correctButton.setAttribute("aria-pressed", "false");
-  elements.wrongButton.setAttribute("aria-pressed", "false");
+  syncAnswerAccessibility();
   elements.actionAnalysis.scrollTop = 0;
   elements.summaryAnalysis.scrollTop = 0;
   resetSummaryTextScroll();
@@ -197,6 +251,9 @@ function renderEmptyDrillState() {
   elements.empty.hidden = true;
 
   elements.board.alt = "No matching positions";
+  setBoardDescription(null);
+  announceDrill("No positions match the current filters.");
+  syncAnswerAccessibility();
   elements.actionAnalysis.innerHTML = '<div class="action-list" aria-hidden="true"></div>';
   elements.summaryAnalysis.innerHTML = emptySummaryAnalysisHTML();
 
@@ -240,6 +297,8 @@ function renderCurrent(pool = activePool()) {
   if (elements.board.src !== questionUrl) elements.board.src = questionUrl;
   const currentKindLabel = KIND_LABELS[decisionKind(state.current)] || KIND_LABELS[state.currentKind] || "Position";
   elements.board.alt = `${currentKindLabel} quiz position`;
+  setBoardDescription(state.current);
+  announceDrill(`${currentKindLabel}. ${pool.length} matching positions.`);
   updatePositionRecord();
   resetAnswerUI();
   if (state.current.analysisPath && !Array.isArray(state.current.candidates)) {
@@ -263,6 +322,7 @@ function selectNext() {
 function togglePreAnswerPip() {
   if (!state.current || state.answered) return;
   state.pipRevealed = !state.pipRevealed;
+  announceDrill(state.pipRevealed ? "Pip counts shown." : "Pip counts hidden.");
   elements.card.classList.toggle("is-pip-revealed", state.pipRevealed);
   elements.board.src = absoluteBoardUrl(state.current, { showPip: state.pipRevealed });
 }
@@ -275,6 +335,7 @@ function showAnswer() {
     prepareCurrentAnalysis(state.current, true);
     return;
   }
+  const hadCheckFocus = document.activeElement === elements.answerButton;
   state.answered = true;
   state.pipRevealed = false;
   state.selectedCheckerCandidateIndex = null;
@@ -295,7 +356,11 @@ function showAnswer() {
     if (bestIndex != null) selectCubeCandidate(bestIndex);
   }
 
-  elements.answerPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  syncAnswerAccessibility();
+  announceDrill("Analysis revealed. Mark your answer correct or incorrect, or skip.");
+  if (hadCheckFocus) elements.correctButton.focus?.({ preventScroll: true });
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  elements.answerPanel.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "nearest" });
 }
 
 async function judge(result) {
@@ -307,7 +372,11 @@ async function judge(result) {
   elements.wrongButton.disabled = true;
   try {
     await persistStudyAnswer(position, result);
-    if (questionEpoch === epoch && state.current === position) selectNext();
+    if (questionEpoch === epoch && state.current === position) {
+      const hadJudgeFocus = [elements.correctButton, elements.wrongButton].includes(document.activeElement);
+      selectNext();
+      if (hadJudgeFocus) elements.answerButton.focus?.({ preventScroll: true });
+    }
     else {
       updatePositionRecord();
       updateCounts();

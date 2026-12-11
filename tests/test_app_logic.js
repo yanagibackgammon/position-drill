@@ -1541,3 +1541,27 @@ run("Position classification is invariant under a complete colour reversal", () 
   assert.deepEqual(Array.from(results[1]),Array.from(results[2]));
   assert.ok(results[0].includes("closeout"));
 });
+
+run("Keyboard shortcuts do not interfere with focused controls or repeated events", () => {
+  evaluate('elements.folderModal.hidden=true;elements.card.hidden=false;state.current={id:"a"};state.answered=false;judging=false;');
+  assert.equal(evaluate('keyboardAction({key:"Enter"})'),"check");
+  assert.equal(evaluate('keyboardAction({key:"p"})'),"pip");
+  assert.equal(evaluate('keyboardAction({key:"n"})'),"skip");
+  assert.equal(evaluate('keyboardAction({key:"Enter",target:{closest:()=>({})}})'),null);
+  assert.equal(evaluate('keyboardAction({key:"n",repeat:true})'),null);
+  assert.equal(evaluate('keyboardAction({key:"n",ctrlKey:true})'),null);
+  evaluate('state.answered=true');
+  assert.equal(evaluate('keyboardAction({key:"1"})'),"correct");
+  assert.equal(evaluate('keyboardAction({key:"w"})'),"wrong");
+  evaluate('elements.folderModal.hidden=false');
+  assert.equal(evaluate('keyboardAction({key:"Escape",target:{closest:()=>({})}})'),"closeFilters");
+  assert.equal(evaluate('keyboardAction({key:"n"})'),null);
+  evaluate('elements.folderModal.hidden=true');
+});
+run("Board description includes side-relative checker locations without hidden analysis", () => {
+  const description = evaluate(`describeBoard({decisionKind:"checker",position:[-1,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-14,0],diceValues:[6,5],cubeValue:2})`);
+  assert.match(description,/Black: point 1: 2/);
+  assert.match(description,/White: point 1: 14; bar 1/);
+  assert.match(description,/Dice 6 and 5/);
+  assert.doesNotMatch(description,/PIP|equity|best/i);
+});

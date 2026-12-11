@@ -21,7 +21,7 @@
 
 [hidden] { display: none !important; }
 
-html { background: var(--black); touch-action: pan-x pan-y; overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
+html { background: var(--black); touch-action: pan-x pan-y pinch-zoom; overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
 
 body {
   margin: 0;
@@ -723,7 +723,7 @@ body.folder-modal-open { overflow: hidden; }
 @media (max-width: 790px) {
   .selector-slot {
     display: block;
-    touch-action: pan-x;
+    touch-action: pan-x pinch-zoom;
     overscroll-behavior: contain;
   }
 
@@ -782,7 +782,7 @@ body.folder-modal-open { overflow: hidden; }
     white-space: nowrap;
     overflow-x: auto;
     overflow-y: hidden;
-    touch-action: pan-x;
+    touch-action: pan-x pinch-zoom;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
@@ -1117,7 +1117,7 @@ body.folder-modal-open { overflow: hidden; }
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   -ms-overflow-style: none;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 
 .summary-text-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
@@ -1143,7 +1143,7 @@ body.folder-modal-open { overflow: hidden; }
 @media (max-width: 790px) {
   html,
   body {
-    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
   }
 
   .action-analysis {
@@ -1153,7 +1153,7 @@ body.folder-modal-open { overflow: hidden; }
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
     -ms-overflow-style: none;
-    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
   }
 
   .action-analysis::-webkit-scrollbar { display: none; width: 0; height: 0; }

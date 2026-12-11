@@ -179,3 +179,7 @@ Public data compatibility files remain intentionally until mixed-version behavio
 ### Data quality gate
 
 `scripts/quality.py` audits generated positions, content-addressed SVG references, candidate ranks and equity differences, PIP counts, and Take/Pass orientation. Every compact question plus its analysis chunk must reconstruct the original row exactly. Definite structural failures stop publication so the previous Pages release remains available; uncertain source semantics (e.g. unmatched recorded move replay, probability vector anomalies, repeated historical XGIDs) are counted separately in CI logs and are not silently deleted. The game-phase tags remain structural heuristics, not definitive strategic classifications.
+
+### Interaction and accessibility
+
+The current visual design and visible backgammon terms are retained. Native pinch zoom is allowed; selector swipes cancel synthetic clicks and reset on touch cancellation. Keyboard shortcuts (when focus is not on another interactive control): Enter/Space = CHECK, 1/C = correct, 2/W = incorrect, N/Right Arrow = SKIP, P = pip counts, F = filters, Escape = close filters. Arrow keys cycle a focused decision/match selector. The filter panel is nonmodal (desktop interaction outside it is allowed). Focus indicators, concise live announcements, original-position text equivalents and reduced-motion preferences are supported. Candidate result boards announce the action and known pip counts, not an inferred checker arrangement. Search metadata and social sharing metadata use the existing icon.

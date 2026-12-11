@@ -41,7 +41,6 @@ async function start() {
   syncErrorThresholdButtons();
   syncGamePhaseButtons();
   syncFilterButtons();
-  installSmartphoneZoomGuard();
   installEvents();
   scheduleDailyReset();
 
@@ -53,7 +52,8 @@ async function start() {
     console.error(error);
     elements.card.hidden = true;
     elements.empty.hidden = false;
-    elements.empty.innerHTML = "<strong>Unable to load position data.</strong><span>Please try again later or check the Position Drill deployment status.</span>";
+    elements.empty.innerHTML = "<strong>Unable to load position data.</strong><span>Check your connection and try again. Position Drill will retry automatically.</span>";
+    announceDrill("Unable to load positions. Retrying automatically.");
     scheduleRefreshRecovery();
   }
 
