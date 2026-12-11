@@ -57,6 +57,7 @@ const context = {
     hidden: false,
     documentElement: { style: { setProperty() {} } },
     getElementById() { return dummyElement(); },
+    querySelector() { return dummyElement(); },
     querySelectorAll() { return []; },
     addEventListener() {},
   },
