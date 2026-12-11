@@ -1513,3 +1513,24 @@ run("Preload policy reduces speculative traffic on constrained connections", () 
   delete context.window.navigator;
   assert.equal(evaluate("preloadPolicy().boards"),3);
 });
+
+run("Atomic answer snapshots preserve previous counts and migrate legacy keys", () => {
+  const snapshot = evaluate('applyStudyAnswer({legacy:{correct:2,wrong:3},"xgid:checker:abc":{correct:4,wrong:1}},{day:"2026-12-10",correct:1,wrong:2},{id:"legacy",decisionKind:"checker",xgid:"abc"},"correct","2026-12-11")');
+  assert.equal(snapshot.progress["xgid:checker:abc"].correct,5);
+  assert.equal(snapshot.progress["xgid:checker:abc"].wrong,3);
+  assert.equal(snapshot.progress.legacy,undefined);
+  assert.equal(snapshot.daily.correct,1);
+  assert.equal(snapshot.daily.wrong,0);
+});
+run("Daily merge rejects stale days and invalid counters", () => {
+  const merged = evaluate('mergeDaily({day:"2026-12-10",correct:100,wrong:100},{day:"2026-12-11",correct:2,wrong:1},{day:"2026-12-11",correct:1,wrong:3})');
+  assert.equal(merged.correct,2);
+  assert.equal(merged.wrong,3);
+  assert.equal(evaluate('mergedRecord({correct:Infinity,wrong:-2}).correct'),0);
+  assert.equal(evaluate('mergedRecord({correct:1.5,wrong:NaN}).wrong'),0);
+});
+run("Immutable analysis backup validates chunk boundaries", () => {
+  assert.equal(evaluate('validAnalysisChunk({a:{candidates:[]}})'),true);
+  assert.equal(evaluate('validAnalysisChunk({a:{candidates:null}})'),false);
+  assert.equal(evaluate('validAnalysisChunk({})'),false);
+});

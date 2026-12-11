@@ -147,3 +147,5 @@ python scripts/build.py
 - Keep `LICENSES/xgread-LICENSE.txt` while `vendor/xgread/` is bundled.
 - Keep the favicon/apple-touch-icon files referenced from `index.html`.
 - Preserve the existing browser storage keys unless an intentional migration is implemented.
+
+Study history: existing storage keys are retained. New answers are committed together with today's totals in an IndexedDB read/write transaction; Web Locks serialize local-storage fallback where supported. A tab refreshes displayed counts on storage events. If both persistence mechanisms fail, a warning is shown and the session retains the answer in memory. Previously loaded analysis is backed up in a bounded eight-chunk cache, separate from study history. Offline access to uncached diagrams is not guaranteed. Network refresh failures use bounded 15/30/60-second retry delays.

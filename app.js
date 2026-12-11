@@ -6,6 +6,10 @@ const INDEX_URL = `${POSITIONS_ROOT}data/index-v2.json`;
 const LEGACY_INDEX_URL = `${POSITIONS_ROOT}data/index.json`;
 const INDEX_CACHE_KEY = "position-drill-index-v2";
 const INDEX_CACHE_MARKER = "position-drill-index-cache-marker-v2";
+const STUDY_LOCK_NAME = "position-drill-study-v1";
+const ANALYSIS_BACKUP_KEY = "position-drill-analysis-cache-v1";
+const ANALYSIS_BACKUP_LIMIT = 8;
+const RECOVERY_DELAYS = [15000, 30000, 60000];
 const MANIFEST_URL = `${POSITIONS_ROOT}data/manifest.json`;
 const ANALYSIS_CACHE_LIMIT = 16;
 const STORAGE_KEY = "yanagi-backgammon-quiz-progress-v1";
@@ -138,11 +142,13 @@ const lastSavedJSON = new Map();
 function saveLocalJSON(key, value) {
   try {
     const serialized = JSON.stringify(value);
-    if (lastSavedJSON.get(key) === serialized) return;
+    if (lastSavedJSON.get(key) === serialized && localStorage.getItem(key) === serialized) return true;
     localStorage.setItem(key, serialized);
     lastSavedJSON.set(key, serialized);
+    return true;
   } catch (error) {
     console.warn(`localStorage write failed: ${key}`, error);
+    return false;
   }
 }
 
@@ -191,19 +197,50 @@ async function readLocalDB(key) {
   });
 }
 
-async function writeLocalDB(key, value) {
+// Read/modify/write inside one transaction, including across browser tabs.
+async function updateLocalDB(keys, updater) {
   const db = await openLocalDB();
-  if (!db) return;
+  if (!db) return { ok: false };
+  try {
+    return await new Promise(resolve => {
+      const tx = db.transaction(LOCAL_DB_STORE, "readwrite");
+      const store = tx.objectStore(LOCAL_DB_STORE);
+      const values = new Map();
+      let remaining = keys.length;
+      let result;
+      tx.oncomplete = () => resolve({ ok: true, result });
+      tx.onabort = () => resolve({ ok: false });
+      tx.onerror = () => {}; // Wait for transaction abort, not individual errors.
+      for (const key of keys) {
+        const request = store.get(key);
+        request.onsuccess = () => {
+          values.set(key, request.result);
+          if (--remaining !== 0) return;
+          try {
+            const update = updater(values);
+            result = update.result;
+            for (const [k, value] of update.writes) store.put(value, k);
+          } catch {
+            try { tx.abort(); } catch { resolve({ ok: false }); }
+          }
+        };
+      }
+    });
+  } catch {
+    return { ok: false };
+  } finally {
+    db.close();
+  }
+}
 
-  await new Promise((resolve) => {
-    const transaction = db.transaction(LOCAL_DB_STORE, "readwrite");
-    transaction.objectStore(LOCAL_DB_STORE).put(value, key);
-    transaction.oncomplete = resolve;
-    transaction.onerror = resolve;
-    transaction.onabort = resolve;
+async function writeLocalDB(key, value) {
+  const outcome = await updateLocalDB([key], values => {
+    const prior = values.get(key);
+    const next = key === STORAGE_KEY ? mergeProgress(prior, value)
+      : key === DAILY_STORAGE_KEY ? mergeDaily(prior, value) : value;
+    return { writes: [[key, next]], result: next };
   });
-
-  db.close();
+  return outcome.ok;
 }
 
 // Keep localStorage synchronous for durability; serialize and coalesce backup writes.
@@ -232,18 +269,30 @@ async function loadLocalOrBackupObject(key, fallback = {}) {
   return backup && typeof backup === "object" ? backup : fallback;
 }
 
+function safeCount(value) {
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number >= 0 ? number : 0;
+}
+
 function mergedRecord(...records) {
   return records.reduce((merged, raw) => ({
-    correct: Math.max(merged.correct, Math.max(0, Number(raw?.correct) || 0)),
-    wrong: Math.max(merged.wrong, Math.max(0, Number(raw?.wrong) || 0)),
+    correct: Math.max(merged.correct, safeCount(raw?.correct)),
+    wrong: Math.max(merged.wrong, safeCount(raw?.wrong)),
   }), { correct: 0, wrong: 0 });
+}
+
+function mergeDaily(...records) {
+  const valid = records.filter(record => /^\d{4}-\d{2}-\d{2}$/.test(record?.day || ""));
+  if (!valid.length) return { day: "", correct: 0, wrong: 0 };
+  const day = valid.map(record => record.day).sort().at(-1);
+  return { day, ...mergedRecord(...valid.filter(record => record.day === day)) };
 }
 
 function mergeProgress(primary, backup) {
   const keys = new Set([
-    ...Object.keys(primary || {}),
-    ...Object.keys(backup || {}),
-  ]);
+    ...Object.keys(primary && typeof primary === "object" && !Array.isArray(primary) ? primary : {}),
+    ...Object.keys(backup && typeof backup === "object" && !Array.isArray(backup) ? backup : {}),
+  ].filter(key => !["__proto__", "constructor", "prototype"].includes(key)));
   return Object.fromEntries(
     [...keys].map((key) => [key, mergedRecord(primary?.[key], backup?.[key])]),
   );
@@ -252,15 +301,101 @@ function mergeProgress(primary, backup) {
 async function loadProgress() {
   const local = loadJSON(STORAGE_KEY, {});
   const backup = await readLocalDB(STORAGE_KEY);
-  const merged = mergeProgress(local, backup && typeof backup === "object" ? backup : {});
+  const merged = mergeProgress(mergeProgress(local, backup), loadJSON(STORAGE_KEY, {}));
   saveLocalJSON(STORAGE_KEY, merged);
   mirrorLocalDB(STORAGE_KEY, merged);
   return merged;
 }
 
 function saveProgress() {
-  saveLocalJSON(STORAGE_KEY, state.progress);
-  mirrorLocalDB(STORAGE_KEY, state.progress);
+  const snapshot = mergeProgress(state.progress, loadJSON(STORAGE_KEY, {}));
+  saveLocalJSON(STORAGE_KEY, snapshot);
+  mirrorLocalDB(STORAGE_KEY, snapshot);
+}
+
+async function loadDaily() {
+  const backup = await readLocalDB(DAILY_STORAGE_KEY).catch(() => null);
+  return mergeDaily(backup, loadJSON(DAILY_STORAGE_KEY, null));
+}
+
+function applyStudyAnswer(progress, daily, position, result, day) {
+  const key = progressKey(position);
+  if (!key || !["correct", "wrong"].includes(result)) throw new Error("Invalid study answer");
+  const next = mergeProgress(progress, {});
+  const record = mergedRecord(next[key], position.id && next[position.id]);
+  record[result] = Math.min(Number.MAX_SAFE_INTEGER, record[result] + 1);
+  next[key] = record;
+  if (position.id && position.id !== key) delete next[position.id];
+  const today = daily?.day === day ? { day, ...mergedRecord(daily) } : { day, correct: 0, wrong: 0 };
+  today[result] = Math.min(Number.MAX_SAFE_INTEGER, today[result] + 1);
+  return { progress: next, daily: today };
+}
+
+function publishStudySnapshot(snapshot) {
+  // A delayed transaction must not overwrite a newer answer from another tab.
+  state.progress = mergeProgress(mergeProgress(state.progress, snapshot.progress), loadJSON(STORAGE_KEY, {}));
+  state.daily = mergeDaily(state.daily, snapshot.daily, loadJSON(DAILY_STORAGE_KEY, null));
+  totalCache = null;
+  const progressSaved = saveLocalJSON(STORAGE_KEY, state.progress);
+  const dailySaved = saveLocalJSON(DAILY_STORAGE_KEY, state.daily);
+  return progressSaved && dailySaved;
+}
+
+async function persistStudyAnswer(position, result) {
+  const day = quizDayKey();
+  const commit = async () => {
+    const progress = mergeProgress(state.progress, loadJSON(STORAGE_KEY, {}));
+    const daily = mergeDaily(state.daily, loadJSON(DAILY_STORAGE_KEY, null));
+    const outcome = await updateLocalDB([STORAGE_KEY, DAILY_STORAGE_KEY], values => {
+      const snapshot = applyStudyAnswer(mergeProgress(progress, values.get(STORAGE_KEY)),
+        mergeDaily(daily, values.get(DAILY_STORAGE_KEY)), position, result, day);
+      return { writes: [[STORAGE_KEY, snapshot.progress], [DAILY_STORAGE_KEY, snapshot.daily]], result: snapshot };
+    });
+    if (outcome.ok) {
+      publishStudySnapshot(outcome.result);
+      return true;
+    }
+    // Private mode / denied IndexedDB: the Web Lock still serializes local
+    // writes where available. Do not increment again after a committed write.
+    const snapshot = applyStudyAnswer(mergeProgress(progress, loadJSON(STORAGE_KEY, {})),
+      mergeDaily(daily, loadJSON(DAILY_STORAGE_KEY, null)), position, result, day);
+    const saved = publishStudySnapshot(snapshot);
+    mirrorLocalDB(STORAGE_KEY, state.progress);
+    mirrorLocalDB(DAILY_STORAGE_KEY, state.daily);
+    if (!saved) announceStudyStorageFailure();
+    return true; // Retain the answer in memory even if both stores are denied.
+  };
+  const locks = window.navigator?.locks;
+  if (!locks?.request) return commit();
+  let entered = false;
+  try {
+    return await locks.request(STUDY_LOCK_NAME, () => { entered = true; return commit(); });
+  } catch (error) {
+    if (entered) throw error;
+    return commit();
+  }
+}
+
+function announceStudyStorageFailure() {
+  const status = document.getElementById("study-storage-status");
+  if (status) {
+    status.hidden = false;
+    status.textContent = "Study history could not be saved on this device. Keep this tab open to retain your current session.";
+  }
+}
+
+function synchronizeStudyStorage() {
+  const progress = mergeProgress(state.progress, loadJSON(STORAGE_KEY, {}));
+  const daily = mergeDaily(state.daily, loadJSON(DAILY_STORAGE_KEY, null));
+  if (JSON.stringify(progress) !== JSON.stringify(state.progress)) {
+    state.progress = progress;
+    totalCache = null;
+    updatePositionRecord();
+    updateCounts();
+    refillBoardQueue();
+  }
+  state.daily = daily;
+  updateTotals();
 }
 
 function saveSettings() {
@@ -1335,8 +1470,9 @@ function quizDayKey(date = new Date()) {
 }
 
 function saveDaily() {
-  saveLocalJSON(DAILY_STORAGE_KEY, state.daily);
-  mirrorLocalDB(DAILY_STORAGE_KEY, state.daily);
+  const snapshot = mergeDaily(state.daily, loadJSON(DAILY_STORAGE_KEY, null));
+  saveLocalJSON(DAILY_STORAGE_KEY, snapshot);
+  mirrorLocalDB(DAILY_STORAGE_KEY, snapshot);
 }
 
 function ensureDailyRecord({ seedFromTotal = false } = {}) {
@@ -1547,7 +1683,12 @@ function handleCubeCandidateInteraction(event) {
   selectCubeCandidate(row.dataset.cubeCandidateIndex);
 }
 
+let questionEpoch = 0;
+let judging = false;
+
 function resetAnswerUI() {
+  questionEpoch++;
+  answerRequestedFor = null;
   state.answered = false;
   state.pipRevealed = false;
   state.selectedCheckerCandidateIndex = null;
@@ -1572,6 +1713,8 @@ function resetAnswerUI() {
 }
 
 function renderEmptyDrillState() {
+  questionEpoch++;
+  answerRequestedFor = null;
   state.current = null;
   state.answered = false;
   state.pipRevealed = false;
@@ -1625,6 +1768,7 @@ function renderCurrent(pool = activePool()) {
   elements.sourceFile.hidden = false;
   elements.empty.hidden = true;
   elements.board.fetchPriority = "high";
+  delete elements.board.dataset.failedUrl;
   const questionUrl = absoluteBoardUrl(state.current);
   if (elements.board.src !== questionUrl) elements.board.src = questionUrl;
   const currentKindLabel = KIND_LABELS[decisionKind(state.current)] || KIND_LABELS[state.currentKind] || "Position";
@@ -1714,10 +1858,29 @@ function showAnswer() {
   elements.answerPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-function judge(result) {
-  if (!state.current || !state.answered) return;
-  if (!recordResult(result)) return;
-  selectNext();
+async function judge(result) {
+  if (!state.current || !state.answered || judging || !["correct", "wrong"].includes(result)) return;
+  const position = state.current;
+  const epoch = questionEpoch;
+  judging = true;
+  elements.correctButton.disabled = true;
+  elements.wrongButton.disabled = true;
+  try {
+    await persistStudyAnswer(position, result);
+    if (questionEpoch === epoch && state.current === position) selectNext();
+    else {
+      updatePositionRecord();
+      updateCounts();
+      updateTotals();
+    }
+  } catch (error) {
+    console.warn("study answer save failed", error);
+    announceStudyStorageFailure();
+  } finally {
+    judging = false;
+    elements.correctButton.disabled = false;
+    elements.wrongButton.disabled = false;
+  }
 }
 
 function kindDisplayLabels(kind) {
@@ -2193,6 +2356,47 @@ async function fetchWithCacheFallback(url, cache = "no-cache") {
   }
 }
 
+function validAnalysisChunk(chunk) {
+  return !!chunk && typeof chunk === "object" && !Array.isArray(chunk)
+    && Object.keys(chunk).length > 0
+    && Object.keys(chunk).length <= 24
+    && Object.values(chunk).every(detail => detail && Array.isArray(detail.candidates));
+}
+
+function storeAnalysisBackup(path, chunk) {
+  if (!validAnalysisChunk(chunk)) return;
+  // A small bounded cache, separate from permanent study records.
+  updateLocalDB([ANALYSIS_BACKUP_KEY], values => {
+    const existing = values.get(ANALYSIS_BACKUP_KEY);
+    const entries = Array.isArray(existing) ? existing.filter(entry =>
+      Array.isArray(entry) && entry.length === 2 && entry[0] !== path) : [];
+    entries.push([path, chunk]);
+    return { writes: [[ANALYSIS_BACKUP_KEY, entries.slice(-ANALYSIS_BACKUP_LIMIT)]] };
+  }).catch(() => {});
+}
+
+async function readAnalysisBackup(path) {
+  const entries = await readLocalDB(ANALYSIS_BACKUP_KEY).catch(() => null);
+  const chunk = Array.isArray(entries) ? entries.find(entry => Array.isArray(entry) && entry[0] === path)?.[1] : null;
+  return validAnalysisChunk(chunk) ? chunk : null;
+}
+
+async function fetchAnalysisChunk(path) {
+  if (window.navigator?.onLine === false) {
+    const offline = await readAnalysisBackup(path);
+    if (offline) return offline;
+  }
+  try {
+    const chunk = await fetchWithCacheFallback(new URL(path, POSITIONS_ROOT).href, "force-cache");
+    if (!validAnalysisChunk(chunk)) throw new Error("Invalid analysis chunk");
+    return chunk;
+  } catch (error) {
+    const backup = await readAnalysisBackup(path);
+    if (backup) return backup;
+    throw error;
+  }
+}
+
 function loadPositionAnalysis(position) {
   if (!position.analysisPath) return Promise.resolve(position);
   const path = position.analysisPath;
@@ -2202,7 +2406,7 @@ function loadPositionAnalysis(position) {
   let request = analysisCache.get(path);
   if (request) analysisCache.delete(path);
   else {
-    request = fetchWithCacheFallback(new URL(path, POSITIONS_ROOT).href, "force-cache")
+    request = fetchAnalysisChunk(path)
       .catch(error => {
         if (analysisCache.get(path) === request) analysisCache.delete(path);
         throw error;
@@ -2223,13 +2427,16 @@ function loadPositionAnalysis(position) {
 }
 
 function prepareCurrentAnalysis(position, reveal = false) {
+  const epoch = questionEpoch;
   if (reveal) answerRequestedFor = position;
   if (preloadPolicy().answers) preloadBoardUrl(absoluteBoardUrl(position, { showPip: true }));
   loadPositionAnalysis(position).then(full => {
-    if (state.current !== position) return;
+    if (state.current !== position || questionEpoch !== epoch) return;
     const shouldReveal = answerRequestedFor === position;
     answerRequestedFor = null;
     state.current = full;
+    const chunk = analysisCache.get(position.analysisPath);
+    if (chunk) chunk.then(data => storeAnalysisBackup(position.analysisPath, data)).catch(() => {});
     // Keep the user's pre-answer PIP toggle and question state intact.
     populateAnswerData();
     preloadAnswerBoards(full);
@@ -2237,7 +2444,7 @@ function prepareCurrentAnalysis(position, reveal = false) {
     elements.answerButton.disabled = false;
     if (shouldReveal) showAnswer();
   }).catch(error => {
-    if (state.current !== position) return;
+    if (state.current !== position || questionEpoch !== epoch) return;
     console.warn("position analysis unavailable", error);
     if (answerRequestedFor === position) {
       answerRequestedFor = null;
@@ -2304,8 +2511,8 @@ function validatePositionVersion(payload, expectedVersion) {
 function persistCompactIndex(raw) {
   // One dataset snapshot only; never mix this cache with study history.
   // Storage denial or quota exhaustion leaves normal network loading intact.
-  writeLocalDB(INDEX_CACHE_KEY, raw).then(() => {
-    saveLocalJSON(INDEX_CACHE_MARKER, { version: raw.meta.contentVersion });
+  writeLocalDB(INDEX_CACHE_KEY, raw).then(saved => {
+    if (saved) saveLocalJSON(INDEX_CACHE_MARKER, { version: raw.meta.contentVersion });
   }).catch(() => {});
 }
 
@@ -2360,6 +2567,7 @@ async function syncPositions({ initial = false, payload = null } = {}) {
     saveSettings();
   }
   migrateProgressKeys();
+  ensureDailyRecord({ seedFromTotal: !state.daily?.day });
   if (state.dataVersion !== nextVersion) resetBoardQueue({ clearCache: true });
   state.dataVersion = nextVersion;
 
@@ -2389,6 +2597,23 @@ async function syncPositions({ initial = false, payload = null } = {}) {
 }
 
 let refreshInFlight = false;
+let refreshRetryTimer = null;
+let refreshFailures = 0;
+
+function resetRefreshRecovery() {
+  refreshFailures = 0;
+  if (refreshRetryTimer !== null) window.clearTimeout(refreshRetryTimer);
+  refreshRetryTimer = null;
+}
+
+function scheduleRefreshRecovery() {
+  if (refreshRetryTimer !== null || refreshFailures >= RECOVERY_DELAYS.length) return;
+  const delay = RECOVERY_DELAYS[refreshFailures++];
+  refreshRetryTimer = window.setTimeout(() => {
+    refreshRetryTimer = null;
+    if (window.navigator?.onLine !== false) refreshPositionsSilently();
+  }, delay);
+}
 
 async function refreshPositionsSilently() {
   if (refreshInFlight) return;
@@ -2398,18 +2623,26 @@ async function refreshPositionsSilently() {
     if (state.dataVersion) {
       try {
         const manifest = await fetchJSON(MANIFEST_URL);
-        if (manifest.contentVersion === state.dataVersion) return;
+        if (manifest.contentVersion === state.dataVersion) {
+          resetRefreshRecovery();
+          return;
+        }
         expectedVersion = manifest.contentVersion || null;
       } catch (error) {
         // A missing manifest can be an older deployment; a network outage
         // must not replace a working dataset with stale cached data.
-        if (error.status !== 404) return;
+        if (error.status !== 404) {
+          scheduleRefreshRecovery();
+          return;
+        }
       }
     }
     const payload = await fetchPositionsPayload(expectedVersion);
     await syncPositions({ payload });
+    resetRefreshRecovery();
   } catch (error) {
     console.warn("positions sync failed", error);
+    scheduleRefreshRecovery();
   } finally {
     refreshInFlight = false;
   }
@@ -2422,13 +2655,12 @@ async function start() {
   );
   const [progress, daily, settings] = await Promise.all([
     loadProgress(),
-    loadLocalOrBackupObject(DAILY_STORAGE_KEY, { day: "", correct: 0, wrong: 0 }),
+    loadDaily(),
     loadLocalOrBackupObject(SETTINGS_KEY),
   ]);
   state.progress = progress;
   state.daily = daily;
-  saveDaily();
-  ensureDailyRecord({ seedFromTotal: true });
+  // Seed a first-use daily record only after the position dataset is present.
   if (KIND_ORDER.includes(settings.kind)) state.currentKind = settings.kind;
   if (MATCH_TYPE_ORDER.includes(settings.matchType)) state.matchType = settings.matchType;
   state.matchType = normalizeMatchTypeForKind(state.currentKind, state.matchType);
@@ -2471,11 +2703,17 @@ async function start() {
     elements.card.hidden = true;
     elements.empty.hidden = false;
     elements.empty.innerHTML = "<strong>Unable to load position data.</strong><span>Please try again later or check the Position Drill deployment status.</span>";
+    scheduleRefreshRecovery();
   }
 
   window.setInterval(refreshPositionsSilently, SYNC_INTERVAL_MS);
   window.addEventListener("online", () => {
+    resetRefreshRecovery();
     refreshPositionsSilently();
+    if (elements.board.dataset.failedUrl && state.current) {
+      elements.board.src = elements.board.dataset.failedUrl;
+      delete elements.board.dataset.failedUrl;
+    }
     if (state.current?.analysisPath && !Array.isArray(state.current.candidates)) {
       prepareCurrentAnalysis(state.current);
     }
@@ -2483,22 +2721,28 @@ async function start() {
   elements.board.addEventListener("error", () => {
     if (!state.current || !elements.board.src) return;
     const url = new URL(elements.board.src);
-    if (url.searchParams.has("retry")) return;
+    if (url.searchParams.has("retry")) {
+      url.searchParams.delete("retry");
+      elements.board.dataset.failedUrl = url.href;
+      return;
+    }
     url.searchParams.set("retry", "1");
     elements.board.src = url.href;
   });
+  elements.board.addEventListener("load", () => { delete elements.board.dataset.failedUrl; });
+  window.addEventListener("storage", event => {
+    if ([STORAGE_KEY, DAILY_STORAGE_KEY].includes(event.key)) synchronizeStudyStorage();
+    if (event.key === INDEX_CACHE_MARKER && !document.hidden) refreshPositionsSilently();
+  });
   window.addEventListener("pagehide", () => {
-    saveProgress();
-    saveDaily();
+    // Every answer is already committed. Never overwrite another tab's newer
+    // record with a stale page snapshot on unload.
   });
 
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      saveProgress();
-      saveDaily();
-      return;
-    }
+    if (document.hidden) return;
 
+    synchronizeStudyStorage();
     if (ensureDailyRecord()) updateToday();
     scheduleDailyReset();
     refreshPositionsSilently();

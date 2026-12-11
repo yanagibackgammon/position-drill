@@ -40,6 +40,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p "test_*.py"
           node tests/test_app_logic.js
+          node tests/test_study_storage.js
 
       - name: Build Position Drill data and boards
         run: python scripts/build.py

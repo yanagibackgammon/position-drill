@@ -4,7 +4,7 @@ Scope: the agreed 50 items; preserve the existing visual design and study data, 
 
 | No. | Item | Status |
 |---:|---|---|
-| 01 | Compact question index | Implemented; size verification pending CI |
+| 01 | Compact question index | Implemented; production build 1,673,307 bytes (previous index 7,836,923 bytes); deployment succeeded |
 | 02 | Shared strings and compact encoding | Implemented; round-trip tests |
 | 03 | Analysis chunk sizing | Implemented (12, source-ordered); performance tuning pending measurement |
 | 04 | IndexedDB dataset cache | Implemented (single index snapshot); browser verification pending |
@@ -18,14 +18,14 @@ Scope: the agreed 50 items; preserve the existing visual design and study data, 
 | 12 | Large dataset stress testing | Pending |
 | 13 | Preserve answer on identical data refresh | Implemented; browser tests pending |
 | 14 | Preserve current selection | Implemented for unchanged question; further verification pending |
-| 15 | Network recovery | Existing retry plus index cache; further testing pending |
-| 16 | Async race prevention | Pending |
-| 17 | Mixed-version protection | Existing version checks; further testing pending |
-| 18 | Corrupt cache recovery | Compact decoder and fallback implemented; tests pending |
-| 19 | Study history durability | Pending |
-| 20 | Multi-tab study history | Pending |
-| 21 | Storage quota handling | Pending |
-| 22 | Offline behavior | Partial (cached index); offline browser tests pending |
+| 15 | Network recovery | Bounded retry, online recovery and last-known-good analysis; browser tests pending |
+| 16 | Async race prevention | Question epochs and judge guard implemented; browser tests pending |
+| 17 | Mixed-version protection | Existing version checks and immutable chunk validation; browser tests pending |
+| 18 | Corrupt cache recovery | Compact decoder, chunk validation, fallback and tests; browser tests pending |
+| 19 | Study history durability | Atomic progress/daily transaction, merged backup and validated counters; browser tests pending |
+| 20 | Multi-tab study history | IndexedDB transaction + Web Locks + storage events; simulated concurrent test; browser tests pending |
+| 21 | Storage quota handling | Explicit write result, fallback store and exceptional warning; browser tests pending |
+| 22 | Offline behavior | Cached index plus bounded recent analysis backup; uncached boards still require network; browser tests pending |
 | 23 | JavaScript modules | Pending |
 | 24 | Python modules | Pending |
 | 25 | CSS organization | Pending |
@@ -49,7 +49,7 @@ Scope: the agreed 50 items; preserve the existing visual design and study data, 
 | 43 | SEO/OGP | Pending |
 | 44 | Incremental build | Pending |
 | 45 | Actions efficiency | Pending |
-| 46 | Regression coverage | Added compact round-trip and preload tests; broader work pending |
+| 46 | Regression coverage | Added compact round-trip, preload, concurrent study snapshot and fallback tests; broader work pending |
 | 47 | Real-browser tests | Pending |
 | 48 | Performance measurement | Pending |
 | 49 | Security/public data | Pending |
