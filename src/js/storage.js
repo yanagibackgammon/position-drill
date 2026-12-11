@@ -343,7 +343,7 @@ function migrateProgressKeys() {
 
 // The persisted setting retains its historical task key; use Review terminology
 // in the implementation and UI.
-function isChallenge(position) {
+function isReviewPosition(position) {
   const record = recordFor(position);
   return record.correct < record.wrong;
 }

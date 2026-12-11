@@ -212,7 +212,7 @@ function positionMatchesStaticFilters(position, kind) {
 }
 
 function positionMatchesStudyFilters(position) {
-  if (state.filters.task && !isChallenge(position)) return false;
+  if (state.filters.task && !isReviewPosition(position)) return false;
   if (state.filters.unanswered && !isUnanswered(position)) return false;
   if (state.filters.new && !isNewPosition(position)) return false;
   return true;

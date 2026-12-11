@@ -88,25 +88,25 @@ function run(name, fn) {
 run("Review: only when incorrect strictly exceeds correct", () => {
   evaluate("state.progress = {}");
   assert.equal(
-    evaluate('isChallenge({id:"P1",decisionKind:"checker"})'),
+    evaluate('isReviewPosition({id:"P1",decisionKind:"checker"})'),
     false,
   );
 
   evaluate('state.progress = {P1:{correct:1,wrong:1}}');
   assert.equal(
-    evaluate('isChallenge({id:"P1",decisionKind:"checker"})'),
+    evaluate('isReviewPosition({id:"P1",decisionKind:"checker"})'),
     false,
   );
 
   evaluate('state.progress = {P1:{correct:2,wrong:1}}');
   assert.equal(
-    evaluate('isChallenge({id:"P1",decisionKind:"checker"})'),
+    evaluate('isReviewPosition({id:"P1",decisionKind:"checker"})'),
     false,
   );
 
   evaluate('state.progress = {P1:{correct:1,wrong:2}}');
   assert.equal(
-    evaluate('isChallenge({id:"P1",decisionKind:"checker"})'),
+    evaluate('isReviewPosition({id:"P1",decisionKind:"checker"})'),
     true,
   );
 });
