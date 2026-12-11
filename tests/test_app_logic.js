@@ -1468,3 +1468,30 @@ run("Incremental totals preserve deduplication and match full recomputation", ()
   assert.equal(evaluate('cachedTotalRecord().wrong'), evaluate('totalRecord().wrong'));
   assert.equal(evaluate('cachedTotalRecord().correct'), 1);
 });
+
+// Exercise the actual async loading path with a deterministic mock transport.
+(async () => {
+  context.AbortController = AbortController;
+  let calls = 0;
+  const path = "data/analysis/checker-1234567890abcdef1234567890abcdef.json";
+  context.fetch = async () => {
+    calls++;
+    return {ok:true,json:async()=>({a:{candidates:[{rank:1,action:"13/8",equityLoss:0}]},b:{candidates:[]}})};
+  };
+  evaluate('analysisCache.clear()');
+  const [a,b] = await evaluate(`Promise.all([loadPositionAnalysis({id:"a",analysisPath:"${path}"}),loadPositionAnalysis({id:"b",analysisPath:"${path}"})])`);
+  assert.equal(calls,1);
+  assert.equal(a.candidates[0].action,"13/8");
+  assert.equal(b.candidates.length,0);
+  evaluate('analysisCache.clear()');
+  calls=0;
+  context.fetch = async () => {
+    calls++;
+    if(calls<=2) throw new Error("offline");
+    return {ok:true,json:async()=>({a:{candidates:[]}})};
+  };
+  await assert.rejects(evaluate(`loadPositionAnalysis({id:"a",analysisPath:"${path}"})`));
+  await evaluate(`loadPositionAnalysis({id:"a",analysisPath:"${path}"})`);
+  assert.equal(calls,3);
+  console.log("ok - Analysis requests share chunks and recover after failed transport");
+})().catch(error => {console.error(error);process.exitCode=1;});

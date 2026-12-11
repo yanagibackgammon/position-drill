@@ -150,15 +150,26 @@ function openLocalDB() {
       return;
     }
 
-    const request = indexedDB.open(LOCAL_DB_NAME, 1);
+    let settled = false;
+    const finish = db => {
+      if (settled) { db?.close(); return; }
+      settled = true;
+      window.clearTimeout(timeout);
+      resolve(db);
+    };
+    const timeout = window.setTimeout(() => finish(null), 2000);
+    let request;
+    try { request = indexedDB.open(LOCAL_DB_NAME, 1); }
+    catch { finish(null); return; }
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(LOCAL_DB_STORE)) {
         db.createObjectStore(LOCAL_DB_STORE);
       }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => resolve(null);
+    request.onsuccess = () => finish(request.result);
+    request.onerror = () => finish(null);
+    request.onblocked = () => finish(null);
   });
 }
 
@@ -172,7 +183,8 @@ async function readLocalDB(key) {
     request.onsuccess = () => resolve(request.result ?? null);
     request.onerror = () => resolve(null);
     transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.onerror = () => { resolve(null); db.close(); };
+    transaction.onabort = () => { resolve(null); db.close(); };
   });
 }
 
@@ -739,10 +751,14 @@ function preloadAnswerBoards(position) {
 function resetBoardQueue({ clearCache = false } = {}) {
   state.boardQueue = [];
   if (clearCache) {
-    boardPreloadCache.clear();
+    for (const url of boardPreloadCache.keys()) {
+      if (!/\/[0-9a-f]{32}\.svg$/.test(new URL(url).pathname)) {
+        boardPreloadCache.delete(url);
+      }
+    }
     orderedPoolCache = null;
     staticPoolCache = null;
-    analysisCache.clear();
+    // Analysis chunks and new board paths are immutable and can be reused.
   }
 }
 
@@ -2126,7 +2142,11 @@ async function fetchJSON(url, cache = "no-cache") {
   const timeout = window.setTimeout(() => controller.abort(), 12000);
   try {
     const response = await fetch(url, { cache, signal: controller.signal });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) {
+      const error = new Error(`HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
     return await response.json();
   } finally {
     window.clearTimeout(timeout);
@@ -2138,7 +2158,7 @@ async function fetchWithCacheFallback(url, cache = "no-cache") {
     return await fetchJSON(url, cache);
   } catch (error) {
     // A previously cached response can keep the drill usable offline.
-    try { return await fetchJSON(url, "force-cache"); }
+    try { return await fetchJSON(url, cache === "force-cache" ? "reload" : "force-cache"); }
     catch { throw error; }
   }
 }
@@ -2164,7 +2184,10 @@ function loadPositionAnalysis(position) {
   }
   return request.then(details => {
     const detail = details[position.id];
-    if (!detail || !Array.isArray(detail.candidates)) throw new Error("Missing position analysis");
+    if (!detail || !Array.isArray(detail.candidates)) {
+      if (analysisCache.get(path) === request) analysisCache.delete(path);
+      throw new Error("Missing position analysis");
+    }
     return { ...position, ...detail };
   });
 }
@@ -2189,22 +2212,27 @@ function prepareCurrentAnalysis(position, reveal = false) {
     if (answerRequestedFor === position) {
       answerRequestedFor = null;
       elements.answerButton.textContent = "RETRY";
+      refreshPositionsSilently();
     }
     elements.answerButton.disabled = false;
   });
 }
 
-async function fetchPositionsPayload() {
+async function fetchPositionsPayload(expectedVersion = null) {
   try {
     const payload = await fetchWithCacheFallback(INDEX_URL);
-    if (!Array.isArray(payload.positions) || !payload.meta?.contentVersion) {
+    if (!Array.isArray(payload.positions) || !payload.meta?.contentVersion
+        || (expectedVersion && payload.meta.contentVersion !== expectedVersion)) {
       throw new Error("Invalid position index");
     }
     return payload;
   } catch {
     // Support a mixed deployment or an older cached app/data generation.
     const payload = await fetchWithCacheFallback(DATA_URL);
-    if (!Array.isArray(payload.positions)) throw new Error("Invalid position data");
+    if (!Array.isArray(payload.positions) ||
+        (expectedVersion && payload.meta?.contentVersion !== expectedVersion)) {
+      throw new Error("Position data version mismatch");
+    }
     return payload;
   }
 }
@@ -2243,15 +2271,20 @@ async function refreshPositionsSilently() {
   if (refreshInFlight) return;
   refreshInFlight = true;
   try {
+    let expectedVersion = null;
     if (state.dataVersion) {
       try {
         const manifest = await fetchJSON(MANIFEST_URL);
         if (manifest.contentVersion === state.dataVersion) return;
-      } catch {
-        // Older deployment or temporarily unavailable manifest: revalidate index.
+        expectedVersion = manifest.contentVersion || null;
+      } catch (error) {
+        // A missing manifest can be an older deployment; a network outage
+        // must not replace a working dataset with stale cached data.
+        if (error.status !== 404) return;
       }
     }
-    await syncPositions();
+    const payload = await fetchPositionsPayload(expectedVersion);
+    await syncPositions({ payload });
   } catch (error) {
     console.warn("positions sync failed", error);
   } finally {

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import unittest
 import tempfile
+import json
+from unittest.mock import patch
 from pathlib import Path
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -11,6 +13,31 @@ from vendor.xgread._notation import _collapse_unambiguous_hops
 
 
 class BuildLogicTests(unittest.TestCase):
+    def test_split_dataset_round_trips_and_chunks_are_bounded(self) -> None:
+        rows = [{"id": str(i), "decisionKind": "checker" if i < 25 else "take",
+                 "candidates": [{"action": "sample", "rank": 1}],
+                 **({"quizCandidates": [{"action": "Take"}]} if i >= 25 else {})}
+                for i in range(27)]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / "data"
+            data.mkdir()
+            with patch.object(build, "DIST_DIR", root), patch.object(build, "DATA_DIR", data):
+                build.write_split_dataset({"meta": {"contentVersion": "test"}, "positions": rows})
+                first = build.write_board_asset("boards", "<svg/>")
+                self.assertEqual(first, build.write_board_asset("boards", "<svg/>"))
+                self.assertNotEqual(first, build.write_board_asset("boards", "<svg><g/></svg>"))
+            index = json.loads((data / "index.json").read_text())
+            manifest = json.loads((data / "manifest.json").read_text())
+            self.assertEqual(manifest["positionCount"], len(rows))
+            self.assertEqual(manifest["contentVersion"], index["meta"]["contentVersion"])
+            for actual, expected in zip(index["positions"], rows):
+                self.assertNotIn("candidates", actual)
+                path = actual.pop("analysisPath")
+                chunk = json.loads((root / path).read_text())
+                self.assertLessEqual(len(chunk), 24)
+                self.assertEqual({**actual, **chunk[actual["id"]]}, expected)
+
     def test_source_location_fields_preserve_import_subfolders(self) -> None:
         nested = build.IMPORTS_DIR / "MATCH" / "2026" / "sample.xgp"
         root_file = build.IMPORTS_DIR / "root.xgp"
