@@ -1,12 +1,8 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const vm = require("node:vm");
 
-const appPath = path.join(__dirname, "..", "app.js");
-const source = fs
-  .readFileSync(appPath, "utf8")
-  .replace(/\nstart\(\);\s*$/, "\n");
+const { frontendSource } = require("./frontend_source");
+const source = frontendSource().replace(/\nstart\(\);\s*$/, "\n");
 
 function dummyElement() {
   return {
@@ -1461,9 +1457,9 @@ run("Content addressed boards keep stable URLs across data revisions", () => {
   assert.equal(evaluate(`absoluteAssetUrl("${path}")`), first);
   assert.match(evaluate('absoluteAssetUrl("legacy.svg")'), /v=v2/);
 });
-run("Incremental totals preserve deduplication and match full recomputation", () => {
+run("Cached totals preserve deduplication after the production answer path", () => {
   evaluate('state.positions=[{id:"a",decisionKind:"checker",xgid:"shared"},{id:"b",decisionKind:"checker",xgid:"shared"}]; state.progress={}; state.current=state.positions[1];');
-  evaluate('cachedTotalRecord(); recordResult("correct"); recordResult("wrong");');
+  evaluate('cachedTotalRecord(); publishStudySnapshot(applyStudyAnswer(state.progress,state.daily,state.current,"correct",quizDayKey())); publishStudySnapshot(applyStudyAnswer(state.progress,state.daily,state.current,"wrong",quizDayKey()));');
   assert.equal(evaluate('cachedTotalRecord().correct'), evaluate('totalRecord().correct'));
   assert.equal(evaluate('cachedTotalRecord().wrong'), evaluate('totalRecord().wrong'));
   assert.equal(evaluate('cachedTotalRecord().correct'), 1);

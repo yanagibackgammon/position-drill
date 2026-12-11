@@ -1,0 +1,21 @@
+{
+  "javascript": [
+    "src/js/core.js",
+    "src/js/storage.js",
+    "src/js/filters.js",
+    "src/js/boards.js",
+    "src/js/analysis.js",
+    "src/js/records.js",
+    "src/js/drill.js",
+    "src/js/controls.js",
+    "src/js/data.js",
+    "src/js/startup.js",
+    "app.js"
+  ],
+  "stylesheet": [
+    "styles.css",
+    "src/css/sort-layout.css",
+    "src/css/sort-controls.css",
+    "src/css/sort-sections.css"
+  ]
+}

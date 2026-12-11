@@ -1,0 +1,187 @@
+/* v121: persistent sort choices, desktop dropdown anchored below hamburger */
+.folder-modal {
+  top: var(--folder-modal-top, 116px) !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  padding: 0 !important;
+  place-items: initial !important;
+  background: transparent !important;
+  pointer-events: none;
+}
+
+.folder-modal-panel {
+  position: fixed;
+  top: var(--folder-modal-top, 116px);
+  right: var(--folder-modal-right, 16px);
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100svh - var(--folder-modal-top, 116px) - 12px);
+  border: 1px solid var(--line);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 15px 15px;
+  background: var(--black);
+  pointer-events: auto;
+}
+
+body.folder-modal-open { overflow: auto; }
+
+@media (max-width: 790px) {
+  .folder-modal {
+    background: var(--black) !important;
+    pointer-events: none;
+  }
+
+  .folder-modal-panel {
+    position: fixed;
+    top: var(--folder-modal-top, 106px);
+    right: 8px;
+    left: 8px;
+    width: auto;
+    max-height: calc(100svh - var(--folder-modal-top, 106px) - 8px);
+    border: 1px solid var(--line);
+    border-top: 0;
+    border-radius: 0 0 14px 14px;
+    background: var(--black);
+    pointer-events: auto;
+  }
+
+  body.folder-modal-open { overflow: hidden; }
+}
+
+
+/* v122: wide desktop sort panel, edge-to-edge mobile panel, no shadows */
+.folder-modal-panel {
+  left: 50% !important;
+  right: auto !important;
+  width: min(920px, calc(100vw - 24px)) !important;
+  transform: translateX(-50%);
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+@media (max-width: 790px) {
+  .folder-modal {
+    background: var(--black) !important;
+  }
+
+  .folder-modal-panel {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100vw !important;
+    transform: none;
+    border-left: 0 !important;
+    border-right: 0 !important;
+    border-top: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+}
+
+
+/* v123: sort totals + desktop panel aligned to the right analysis column */
+.sort-all-option,
+.sort-filter-option {
+  min-height: 56px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sort-all-option {
+  padding: 4px 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  color: var(--white);
+  background: var(--black);
+}
+
+.sort-all-label {
+  font-size: var(--font-sm);
+  font-weight: 800;
+}
+
+.sort-option-count {
+  color: var(--gray);
+  font-size: var(--font-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (min-width: 791px) {
+  .folder-modal-panel {
+    left: var(--folder-modal-left, 50%) !important;
+    right: auto !important;
+    width: var(--folder-modal-width, 514px) !important;
+    transform: none !important;
+  }
+}
+
+@media (max-width: 790px) {
+  .sort-all-option { min-height: 56px; padding: 4px 14px; }
+}
+
+
+/* v124: balanced menu widths + unified modal counts */
+.menu-bar {
+  grid-template-columns: minmax(82px, .78fr) minmax(136px, 1.28fr) minmax(174px, 1.58fr) minmax(68px, .56fr);
+}
+
+.sort-option-count,
+.folder-option-count {
+  color: var(--gray);
+  font-size: var(--font-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (max-width: 790px) {
+  .menu-bar {
+    grid-template-columns: 18% 30% 38% 14%;
+  }
+}
+
+/* v128: exclusive position ordering controls */
+.sort-mode-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-height: 56px;
+  border-bottom: 1px solid var(--line);
+  background: var(--black);
+}
+
+.sort-mode-button {
+  min-width: 0;
+  border: 0;
+  border-right: 1px solid var(--line);
+  padding: 0 6px;
+  color: var(--white);
+  background: var(--black);
+  font: inherit;
+  font-size: var(--font-sm);
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sort-mode-button:last-child { border-right: 0; }
+.sort-mode-button:hover,
+.sort-mode-button:focus-visible { background: var(--line); }
+.sort-mode-button.is-active,
+.sort-mode-button.is-active:hover,
+.sort-mode-button.is-active:focus-visible { background: var(--active); }
+
+/* Keep all filters and folder rows reachable on short mobile viewports. */
+.folder-modal-panel {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.folder-modal-list {
+  flex: 0 0 auto;
+  overflow-y: visible;
+}
+

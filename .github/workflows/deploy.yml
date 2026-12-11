@@ -33,8 +33,9 @@ jobs:
 
       - name: Validate source syntax
         run: |
-          node --check app.js
-          python -m py_compile scripts/build.py
+          node tests/frontend_source.js > /tmp/position-drill-app.js
+          node --check /tmp/position-drill-app.js
+          python -m compileall -q scripts
 
       - name: Run regression tests
         run: |

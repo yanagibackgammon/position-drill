@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-STYLES = (ROOT / "styles.css").read_text(encoding="utf-8")
+from scripts.frontend import assemble_frontend
+STYLES = assemble_frontend("stylesheet")
 INDEX = (ROOT / "index.html").read_text(encoding="utf-8")
 
 

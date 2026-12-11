@@ -1,0 +1,64 @@
+/* Collapsible sort sections: all rows keep the existing color and type scale. */
+.sort-section {
+  border-bottom: 1px solid var(--line);
+  background: var(--black);
+}
+.sort-section-heading {
+  min-height: 56px;
+  padding: 8px 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) 12px;
+  gap: 12px;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+  color: var(--white);
+}
+.sort-section-heading::-webkit-details-marker { display: none; }
+.sort-section-heading::marker { content: ""; }
+.sort-section-heading::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--gray);
+  border-bottom: 2px solid var(--gray);
+  transform: rotate(45deg);
+  justify-self: center;
+  margin-top: -4px;
+}
+.sort-section[open] > .sort-section-heading::after {
+  transform: rotate(225deg);
+  margin-top: 4px;
+}
+.sort-section-heading:hover { background: var(--line); }
+.sort-section-heading:focus-visible { outline: 1px solid var(--theme); outline-offset: -2px; }
+.sort-section-title {
+  font-size: var(--font-sm);
+  font-weight: 700;
+}
+.sort-section-value {
+  min-width: 0;
+  text-align: right;
+  color: var(--gray);
+  font-size: var(--font-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sort-section[open] > .sort-section-heading { border-bottom: 1px solid var(--line); }
+.sort-section-body > .sort-mode-row:last-child,
+.sort-section-body > .sort-filter-option:last-child,
+.sort-section-body .folder-option:last-child { border-bottom: 0; }
+
+/* Study status uses the same single-line buttons as the other filters. */
+.study-status-button {
+  min-height: 56px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.study-status-button .filter-label {
+  font-size: var(--font-sm);
+  line-height: 1.2;
+  font-weight: 700;
+}

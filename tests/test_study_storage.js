@@ -1,8 +1,7 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const vm = require("node:vm");
-const path = require("node:path");
-const source = fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8").replace(/\nstart\(\);\s*$/,"\n");
+const { frontendSource } = require("./frontend_source");
+const source = frontendSource().replace(/\nstart\(\);\s*$/,"\n");
 const storage = new Map(), database = new Map();
 let tail = Promise.resolve();
 let denied = false;

@@ -26,15 +26,15 @@ Scope: the agreed 50 items; preserve the existing visual design and study data, 
 | 20 | Multi-tab study history | IndexedDB transaction + Web Locks + storage events; simulated concurrent test; browser tests pending |
 | 21 | Storage quota handling | Explicit write result, fallback store and exceptional warning; browser tests pending |
 | 22 | Offline behavior | Cached index plus bounded recent analysis backup; uncached boards still require network; browser tests pending |
-| 23 | JavaScript modules | Pending |
-| 24 | Python modules | Pending |
-| 25 | CSS organization | Pending |
-| 26 | Common processing | Pending |
-| 27 | Dead code | Pending |
-| 28 | Generated files | Pending |
-| 29 | Constants | Pending |
-| 30 | Naming | Pending |
-| 31 | Internal docs | Checklist created; further work pending |
+| 23 | JavaScript modules | Build-time source split into ten JS fragments plus entry point; shared scope intentionally retained |
+| 24 | Python modules | Separated board rendering, dataset encoding and frontend assembly; build entry retained |
+| 25 | CSS organization | Base CSS and three sort sections split without changing cascade order |
+| 26 | Common processing | Shared total aggregation and centralized frontend assembly |
+| 27 | Dead code | Removed unused synchronous answer writer and empty unload handler; legacy schema fallbacks retained |
+| 28 | Generated files | Source fragments excluded from Pages artifact; compatibility JSON retained; further output reduction pending |
+| 29 | Constants | Centralized frontend assembly manifest, network/storage timeouts and path patterns |
+| 30 | Naming | Documented historical Review/task naming; broader rename audit pending |
+| 31 | Internal docs | Updated architecture, build commands, storage ownership and module responsibilities |
 | 32 | XG/XGP parsing | Pending |
 | 33 | Duplicate position detection | Pending |
 | 34 | Position classification | Pending |
@@ -49,7 +49,7 @@ Scope: the agreed 50 items; preserve the existing visual design and study data, 
 | 43 | SEO/OGP | Pending |
 | 44 | Incremental build | Pending |
 | 45 | Actions efficiency | Pending |
-| 46 | Regression coverage | Added compact round-trip, preload, concurrent study snapshot and fallback tests; broader work pending |
+| 46 | Regression coverage | Added assembly contract tests; existing behavior tests use assembled frontend; broader work pending |
 | 47 | Real-browser tests | Pending |
 | 48 | Performance measurement | Pending |
 | 49 | Security/public data | Pending |
