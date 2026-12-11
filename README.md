@@ -26,26 +26,26 @@ Position Drill is self-contained in one repository.
 - If a checker-play XGP also contains XG's attached cube-context record, only the checker question is imported.
 - Exact duplicate XGP positions are skipped once.
 
-## Position types
+## Decision types
 
 - **Checker Play**
 - **Double Action**
-- **Take Action**
+- **Take/Pass**
 
 The player displayed on the bottom side in the source XG file is the drill owner ("me").
 
 Cube-decision display convention:
 
 - Double Action: black/bottom = drill owner/doubler
-- Take Action: black/bottom = drill owner/cube receiver; white/top = doubler/on-roll
-- Double Action and Take Action diagrams/game information show the state **immediately before the cube offer**
+- Take/Pass: black/bottom = drill owner/cube receiver; white/top = doubler/on-roll
+- Double Action and Take/Pass diagrams/game information show the state **immediately before the cube offer**
 - Take/Pass analysis retains the offered-cube response data internally
 
 ## Filters
 
 ### Order
 
-The Sort modal has five independently expandable sections: Sort, Study Status, Error, Position Type and Folders. Study Status uses three equal-width buttons (Task, Unanswered, New) without individual position counts. All are collapsed whenever the menu opens; current selections are summarized in the section headings and are not cleared by collapsing.
+The Sort modal has five independently expandable sections: Sort, Study Status, Error, Position Type and Folders. Study Status uses three equal-width buttons (Review, Unanswered, New) without individual position counts. All are collapsed whenever the menu opens; current selections are summarized in the section headings and are not cleared by collapsing.
 
 The Sort modal offers exactly one active position order at a time.
 
@@ -53,15 +53,15 @@ The Sort modal offers exactly one active position order at a time.
 - `Filename ↓ / Filename ↑`: selecting Filename starts descending; pressing the active button toggles descending/ascending. Positions from the same file keep Game/Move order.
 - `Date Added ↓ / Date Added ↑`: selecting Date Added starts newest-first; pressing the active button toggles newest-first/oldest-first.
 
-The selected order is persisted in browser settings and composes with all filters below.
+The selected order is persisted in browser settings and composes with all filters below. Match Play is the non-DMP point-match filter; DMP is listed separately for Checker Play.
 
-### Task
+### Review
 
 A position is included only while **Correct < Incorrect**. Unanswered and tied records are excluded.
 
 ### Unanswered
 
-Only positions with zero correct and zero incorrect answers are included. Task and Unanswered are mutually exclusive; selecting either clears the other. The selection is saved in browser settings, and can be combined with New, minimum error and folder filters.
+Only positions with zero correct and zero incorrect answers are included. Review and Unanswered are mutually exclusive; selecting either clears the other. The selection is saved in browser settings, and can be combined with New, minimum error and folder filters.
 
 ### Folder
 
@@ -69,8 +69,8 @@ Source folders under `imports/` are exposed as hierarchical Sort filters.
 
 - Parent folders include all descendant folders
 - Multiple folder selections are combined with OR
-- Folder filters are combined with Task/Unanswered/New and decision/match-type filters using AND
-- Files directly under `imports/` are shown as `フォルダ未分類`
+- Folder filters are combined with Review/Unanswered/New and decision/match-type filters using AND
+- Files directly under `imports/` are shown as `Unfiled`
 
 ### New
 
@@ -86,7 +86,7 @@ Exactly one of `Error ≥ 20`, `Error ≥ 50` (default), or `Error ≥ 100` is s
 
 ### Position Type
 
-The nine game-phase buttons (Opening, Race, Bear-off, Holding, Backgame, Prime, Blitz, Closeout, Late Contact) are independent tags on the original question board. No selection means all phases; multiple selections use OR, while other active filters use AND. Choices persist in browser settings. Both colours are evaluated symmetrically, independent of scores and cube value.
+The nine position-type buttons (Opening, Race, Bear-off, Holding, Backgame, Prime, Blitz, Closeout, Late Contact) are independent tags on the original question board. No selection means all position types; multiple selections use OR, while other active filters use AND. Choices persist in browser settings. Both colours are evaluated symmetrically, independent of scores and cube value.
 
 - Race: neither side on the bar and the rearmost checkers have passed each other.
 - Bear-off: at least one side has no checkers outside its own home board, including the bar.
@@ -117,10 +117,10 @@ The workflow:
 
 1. Checks out the full Git history (`fetch-depth: 0`)
 2. Checks JavaScript/Python syntax
-3. Runs Python/JavaScript regression tests for cube legality, Take/Double orientation, Task/New filtering, DMP/Unlimited conventions, and move notation
+3. Runs Python/JavaScript regression tests for cube legality, Take/Double orientation, Review/New filtering, DMP/Unlimited conventions, and move notation
 4. Runs `python scripts/build.py`
 5. Deduplicates identical parsed matches
-6. Validates generated position IDs, decision kinds, image references, error values, New flags, and Take Action cube legality
+6. Validates generated position IDs, decision kinds, image references, error values, New flags, and Take/Pass cube legality
 7. Uploads `dist/` as the GitHub Pages artifact
 8. Deploys GitHub Pages
 

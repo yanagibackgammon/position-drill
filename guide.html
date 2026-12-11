@@ -606,23 +606,23 @@
       <div class="grid-2">
         <div class="info-card">
           <span class="tag gold">DECISION TYPE</span>
-          <h3>Checker / Double / Take/Pass</h3>
+          <h3>Checker Play / Double Action / Take/Pass</h3>
           <p>タップで問題種別を切り替えます。スマホでは上下スワイプでも切り替えられます。</p>
         </div>
         <div class="info-card">
           <span class="tag gold">MATCH TYPE</span>
-          <h3>ALL / Point Match / DMP / Unlimited</h3>
-          <p>CheckerではALL → Point Match → DMP → Unlimitedの順で切り替わり、Double / Take/PassではDMPを除く3種類から選択できます。</p>
+          <h3>ALL / Match Play / DMP / Unlimited</h3>
+          <p>Checker PlayではALL → Match Play → DMP → Unlimitedの順で切り替わり、Double Action / Take/PassではDMPを除く3種類から選択できます。このツールのMatch PlayはDMPを除いたポイントマッチを指します。</p>
         </div>
         <div class="info-card">
-          <span class="tag">☰ → Task</span>
+          <span class="tag">☰ → Review</span>
           <h3>要復習ポジション</h3>
           <p>正解数が不正解数より少ないポジションだけを表示します。未回答・同数の場合は対象外です。</p>
         </div>
         <div class="info-card">
           <span class="tag">☰ → Unanswered</span>
           <h3>未回答ポジション</h3>
-          <p>正解数・不正解数がともに0のポジションだけを表示します。Taskとは同時に選択できません。</p>
+          <p>正解数・不正解数がともに0のポジションだけを表示します。Reviewとは同時に選択できません。</p>
         </div>
         <div class="info-card">
           <span class="tag">☰ → New</span>
@@ -641,8 +641,8 @@
         </div>
         <div class="info-card">
           <span class="tag gold">SORT</span>
-          <h3>並び順 / Task / Unanswered / New / Error / ゲーム展開 / フォルダ</h3>
-          <p>上部メニューの☰から並び順と絞り込みを開きます。Sort（並び順）・Study Status（学習状況）・Error（エラー）・Position Type（ゲーム展開）・Folders（フォルダ）は初期状態で折りたたまれており、各見出しをタップして開閉できます。見出しの右側に選択状況が表示されます。メニューを開き直すと全項目が折りたたまれますが、選択条件は維持されます。並び順は左からRandom（ランダム・初期値）、Filename（ファイル名）、Date Added（追加日）の3つで、1つだけ選択できます。FilenameとDate Addedは、選択中のボタンを押すたびに「↓ 降順 ↔ ↑ 昇順」を切り替えます。最初に選択したときは降順です。Study StatusではTask・Unanswered・Newを横並びのボタンで選択します。ALL・各フォルダには対象ポジション数が表示されます。TaskまたはUnansweredはNew・Error・ゲーム展開と組み合わせて指定でき、フォルダは複数選択できます。親フォルダを選ぶと配下のサブフォルダもまとめて出題対象になります。</p>
+          <h3>並び順 / Review / Unanswered / New / Error / ゲーム展開 / フォルダ</h3>
+          <p>上部メニューの☰から並び順と絞り込みを開きます。Sort（並び順）・Study Status（学習状況）・Error（エラー）・Position Type（ゲーム展開）・Folders（フォルダ）は初期状態で折りたたまれており、各見出しをタップして開閉できます。見出しの右側に選択状況が表示されます。メニューを開き直すと全項目が折りたたまれますが、選択条件は維持されます。並び順は左からRandom（ランダム・初期値）、Filename（ファイル名）、Date Added（追加日）の3つで、1つだけ選択できます。FilenameとDate Addedは、選択中のボタンを押すたびに「↓ 降順 ↔ ↑ 昇順」を切り替えます。最初に選択したときは降順です。Study StatusではReview・Unanswered・Newを横並びのボタンで選択します。ALL・各フォルダには対象ポジション数が表示されます。ReviewまたはUnansweredはNew・Error・ゲーム展開と組み合わせて指定でき、フォルダは複数選択できます。親フォルダを選ぶと配下のサブフォルダもまとめて出題対象になります。</p>
         </div>
       </div>
     </section>
@@ -674,7 +674,7 @@
         <div class="info-card">
           <span class="tag gray">Double Action</span>
           <h3>ダブルするかを判断</h3>
-          <p>No Double、Double/Take、Double/Pass、Too good系などを比較します。CHECK後は最善アクションが暗金帯で固定表示されます。</p>
+          <p>No Double、Double/Take、Double/Pass、Too Good系などを比較します。CHECK後は最善アクションが暗金帯で固定表示されます。</p>
         </div>
         <div class="info-card">
           <span class="tag gray">Take / Pass</span>
@@ -720,7 +720,7 @@
           <p>当日の○・×の成績です。</p>
         </div>
         <div class="term-card">
-          <h3>Now</h3>
+          <h3>Current</h3>
           <p>現在表示しているポジションの○・×の回数です。</p>
         </div>
       </div>
@@ -728,7 +728,7 @@
       <div class="record-demo" aria-hidden="true">
         <span><strong>Total</strong> <span class="ok">12</span> / <span class="ng">5</span></span>
         <span><strong>Today</strong> <span class="ok">4</span> / <span class="ng">2</span></span>
-        <span><strong>Now</strong> <span class="ok">1</span> / <span class="ng">1</span></span>
+        <span><strong>Current</strong> <span class="ok">1</span> / <span class="ng">1</span></span>
         <span>source-file.xgp</span>
       </div>
       <div class="notice">スマホでは最終行全体を左右にスクロールできます。長い出典ファイル名も横スクロールして確認できます。</div>

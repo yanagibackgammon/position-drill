@@ -28,13 +28,13 @@ const KIND_LABELS = {
 
 const MATCH_TYPE_LABELS = {
   all: "ALL",
-  point: "Point Match",
+  point: "Match Play",
   dmp: "DMP",
   unlimited: "Unlimited",
 };
 
 const FILTER_LABELS = {
-  task: "Task",
+  task: "Review",
   unanswered: "Unanswered",
   new: "New",
 };
@@ -1255,7 +1255,7 @@ function updateTotals() {
 function updateCounts() {
   syncSortSectionSummaries();
   // The left menu cell shows the final number of positions after every current
-  // condition has been applied: kind, match type, Task/Unanswered/New, error, game phase and source folder.
+  // condition has been applied: kind, match type, Review/Unanswered/New, error, game phase and source folder.
   const filteredCount = filteredPositionsForKind(state.currentKind).length;
   if (elements.positionCount) elements.positionCount.textContent = String(filteredCount);
 }
@@ -1561,8 +1561,8 @@ function kindDisplayLabels(kind) {
 
 function matchTypeDisplayLabels(matchType) {
   return {
-    full: MATCH_TYPE_LABELS[matchType] || "Point Match",
-    short: matchType === "point" ? "Point Match" : (MATCH_TYPE_LABELS[matchType] || "Point"),
+    full: MATCH_TYPE_LABELS[matchType] || "Match Play",
+    short: MATCH_TYPE_LABELS[matchType] || "Match Play",
   };
 }
 
@@ -1581,7 +1581,7 @@ function syncKindButtons() {
     elements.kindSelector.disabled = false;
     elements.kindSelector.setAttribute(
       "aria-label",
-      `Position type: ${KIND_LABELS[state.currentKind]}`,
+      `Decision type: ${KIND_LABELS[state.currentKind]}`,
     );
   }
 
@@ -1617,7 +1617,7 @@ function setKind(kind) {
 function syncMatchTypeButtons() {
   setSelectorLabels(elements.matchSelector, matchTypeDisplayLabels(state.matchType));
   if (elements.matchSelector) {
-    // The second selector (ALL / Point Match / Unlimited / DMP) also stays visually neutral.
+    // The second selector (ALL / Match Play / Unlimited / DMP) also stays visually neutral.
     elements.matchSelector.classList.remove("is-active");
     elements.matchSelector.setAttribute("aria-label", `Match type: ${MATCH_TYPE_LABELS[state.matchType]}`);
   }
@@ -1759,7 +1759,7 @@ function syncFilterButtons() {
 function toggleFilter(filter) {
   if (!(filter in state.filters)) return;
   state.filters[filter] = !state.filters[filter];
-  // Task and Unanswered have disjoint record conditions.
+  // Review and Unanswered have disjoint record conditions.
   if (state.filters[filter] && filter === "task") state.filters.unanswered = false;
   if (state.filters[filter] && filter === "unanswered") state.filters.task = false;
   resetCurrentSelection();
@@ -1770,7 +1770,7 @@ function toggleFilter(filter) {
 
 function folderFilterDisplayLabel(filter) {
   if (!filter) return "ALL";
-  if (filter === ROOT_FOLDER_FILTER) return "フォルダ未分類";
+  if (filter === ROOT_FOLDER_FILTER) return "Unfiled";
   const parts = String(filter).split("/");
   return parts[parts.length - 1] || filter;
 }
@@ -1813,7 +1813,7 @@ function renderFolderModal() {
   elements.folderModalList.innerHTML = filters.map((filter) => {
     const selected = state.folderFilters.includes(filter);
     const depth = filter === ROOT_FOLDER_FILTER ? 0 : Math.max(0, filter.split("/").length - 1);
-    const fullLabel = filter === ROOT_FOLDER_FILTER ? "フォルダ未分類" : filter;
+    const fullLabel = filter === ROOT_FOLDER_FILTER ? "Unfiled" : filter;
     const label = folderFilterDisplayLabel(filter);
     return `
       <button type="button" class="folder-option ${selected ? "is-selected" : ""}"

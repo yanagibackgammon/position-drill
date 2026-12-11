@@ -89,7 +89,7 @@ function run(name, fn) {
   }
 }
 
-run("Task: only when incorrect strictly exceeds correct", () => {
+run("Review: only when incorrect strictly exceeds correct", () => {
   evaluate("state.progress = {}");
   assert.equal(
     evaluate('isChallenge({id:"P1",decisionKind:"checker"})'),
@@ -131,7 +131,7 @@ run("New: build-time boolean wins, timestamp fallback is seven days", () => {
   assert.equal(evaluate("isNewPosition(outside, testNow)"), false);
 });
 
-run("Task + New filters intersect and counts are per decision kind", () => {
+run("Review + New filters intersect and counts are per decision kind", () => {
   evaluate(`
     state.positions = [
       {id:"C1",errorLoss:0.060,decisionKind:"checker",matchLength:7,isNew:true},
@@ -524,7 +524,7 @@ run("Match type classification uses score and current cube for DMP", () => {
   assert.equal(evaluate('positionMatchType({matchLength:99999})'), "unlimited");
 });
 
-run("ALL decision kind and match type filter compose with Task/New", () => {
+run("ALL decision kind and match type filter compose with Review/New", () => {
   evaluate(`
     state.positions = [
       {id:"C7",errorLoss:0.060,decisionKind:"checker",matchLength:7,isNew:true},
@@ -580,7 +580,7 @@ run("Checker match selector includes DMP, Double/Take selector skips it", () => 
   assert.equal(evaluate('cycleOptionValue(matchTypeOrderForKind("checker"), "dmp", 1)'), "unlimited");
   assert.equal(evaluate('cycleOptionValue(matchTypeOrderForKind("double"), "unlimited", 1)'), "all");
   assert.equal(evaluate('cycleOptionValue(matchTypeOrderForKind("take"), "all", -1)'), "unlimited");
-  assert.equal(evaluate('matchTypeDisplayLabels("point").short'), "Point Match");
+  assert.equal(evaluate('matchTypeDisplayLabels("point").short'), "Match Play");
   assert.equal(evaluate('matchTypeDisplayLabels("all").full'), "ALL");
   assert.equal(evaluate('kindDisplayLabels("checker").full'), "Checker Play");
   assert.equal(evaluate('kindDisplayLabels("double").full'), "Double Action");
@@ -642,7 +642,7 @@ run("Double/Take reject DMP but keep normal match selections", () => {
 });
 
 
-run("Cube-aware DMP positions sort into DMP instead of Point Match", () => {
+run("Cube-aware DMP positions sort into DMP instead of Match Play", () => {
   evaluate(`
     state.positions = [
       {
@@ -1087,7 +1087,7 @@ run("SP kind labels keep full Checker Play / Double Action names", () => {
   assert.equal(evaluate('kindDisplayLabels("double").short'), "Double Action");
 });
 
-run("Folder choices exclude selectable ALL and root is フォルダ未分類", () => {
+run("Folder choices exclude selectable ALL and root is Unfiled", () => {
   evaluate(`
     state.positions = [
       {id:"R",errorLoss:0.060,decisionKind:"checker",sourceFolder:"",sourcePath:"root.xgp",matchLength:7},
@@ -1096,8 +1096,8 @@ run("Folder choices exclude selectable ALL and root is フォルダ未分類", (
     state.folderFilters = [];
     renderFolderModal();
   `);
-  assert.equal(evaluate('folderFilterDisplayLabel(ROOT_FOLDER_FILTER)'), "フォルダ未分類");
-  assert.equal(evaluate('elements.folderModalList.innerHTML.includes("フォルダ未分類")'), true);
+  assert.equal(evaluate('folderFilterDisplayLabel(ROOT_FOLDER_FILTER)'), "Unfiled");
+  assert.equal(evaluate('elements.folderModalList.innerHTML.includes("Unfiled")'), true);
   assert.equal(evaluate('elements.folderModalList.innerHTML.includes("data-folder-filter=\\"\\"")'), false);
 });
 
@@ -1297,7 +1297,7 @@ run("Minimum error defaults to 50 and composes with existing filters", () => {
   assert.equal(evaluate("elements.folderModal.hidden"), false);
 });
 
-run("Unanswered uses zero records, combines with New and minimum error, and excludes Task", () => {
+run("Unanswered uses zero records, combines with New and minimum error, and excludes Review", () => {
   evaluate(`
     state.positions = [
       {id:"U1",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:0.050},
@@ -1413,7 +1413,7 @@ run("Sort sections collapse without clearing selected filters and show current s
     elements.sortPanel={scrollTop:200};
   `);
   assert.deepEqual(JSON.parse(evaluate("JSON.stringify(sortSectionSummaryValues())")),{
-    order:"Date Added ↑",progress:"Task / New",error:"Error ≥ 100",phase:"2 selected",folder:"1 selected"
+    order:"Date Added ↑",progress:"Review / New",error:"Error ≥ 100",phase:"2 selected",folder:"1 selected"
   });
   evaluate("syncSortSectionSummaries(); collapseSortSections()");
   assert.equal(evaluate("elements.sortSectionValues.error.textContent"),"Error ≥ 100");

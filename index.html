@@ -38,7 +38,7 @@
         </div>
 
         <div id="kind-selector-slot" class="menu-bar-cell selector-slot" data-selector="kind">
-          <button id="kind-selector" type="button" class="menu-selector" aria-label="Position type">
+          <button id="kind-selector" type="button" class="menu-selector" aria-label="Decision type">
             <span class="selector-label-full">Checker Play</span>
             <span class="selector-label-short">Checker Play</span>
           </button>
@@ -96,13 +96,13 @@
           <strong id="total-correct" class="record-number record-correct" aria-label="Correct">0</strong>
           <strong id="total-wrong" class="record-number record-wrong" aria-label="Incorrect">0</strong>
         </div>
-        <div class="record-group" aria-label="Today record">
+        <div class="record-group" aria-label="Today’s record">
           <span class="record-label">Today</span>
           <strong id="today-correct" class="record-number record-correct" aria-label="Correct">0</strong>
           <strong id="today-wrong" class="record-number record-wrong" aria-label="Incorrect">0</strong>
         </div>
-        <div id="position-record" class="record-group" aria-label="Now record">
-          <span class="record-label">Now</span>
+        <div id="position-record" class="record-group" aria-label="Current position record">
+          <span class="record-label">Current</span>
           <strong id="position-correct" class="record-number record-correct" aria-label="Correct">0</strong>
           <strong id="position-wrong" class="record-number record-wrong" aria-label="Incorrect">0</strong>
         </div>
@@ -138,13 +138,13 @@
           </summary>
           <div class="sort-section-body">
             <div class="sort-mode-row" role="group" aria-label="Study status">
-              <button type="button" class="sort-mode-button study-status-button" data-filter="task" aria-pressed="false" aria-label="Task filter: off" title="Correct &lt; Incorrect">
-                <span class="filter-label">Task</span>
+              <button type="button" class="sort-mode-button study-status-button" data-filter="task" aria-pressed="false" aria-label="Review filter: off" title="More incorrect than correct answers">
+                <span class="filter-label">Review</span>
               </button>
               <button type="button" class="sort-mode-button study-status-button" data-filter="unanswered" aria-pressed="false" aria-label="Unanswered filter: off" title="Never answered">
                 <span class="filter-label">Unanswered</span>
               </button>
-              <button type="button" class="sort-mode-button study-status-button" data-filter="new" aria-pressed="false" aria-label="New filter: off" title="Uploaded in the last 7 days">
+              <button type="button" class="sort-mode-button study-status-button" data-filter="new" aria-pressed="false" aria-label="New filter: off" title="Added or updated in the last 7 days">
                 <span class="filter-label">New</span>
               </button>
             </div>
@@ -157,9 +157,9 @@
           </summary>
           <div class="sort-section-body">
             <div class="sort-mode-row" role="group" aria-label="Minimum error">
-              <button type="button" class="sort-mode-button" data-error-threshold="20" aria-pressed="false">Error ≥ 20</button>
-              <button type="button" class="sort-mode-button is-active" data-error-threshold="50" aria-pressed="true">Error ≥ 50</button>
-              <button type="button" class="sort-mode-button" data-error-threshold="100" aria-pressed="false">Error ≥ 100</button>
+              <button type="button" class="sort-mode-button" data-error-threshold="20" title="Original equity loss ≥ 0.020 (standalone positions also included)" aria-pressed="false">Error ≥ 20</button>
+              <button type="button" class="sort-mode-button is-active" data-error-threshold="50" title="Original equity loss ≥ 0.050 (standalone positions also included)" aria-pressed="true">Error ≥ 50</button>
+              <button type="button" class="sort-mode-button" data-error-threshold="100" title="Original equity loss ≥ 0.100 (standalone positions also included)" aria-pressed="false">Error ≥ 100</button>
             </div>
           </div>
         </details>
@@ -192,7 +192,7 @@
             <span id="sort-section-folder-value" class="sort-section-value">None</span>
           </summary>
           <div class="sort-section-body">
-            <div id="folder-modal-list" class="folder-modal-list" role="listbox" aria-label="Position group"></div>
+            <div id="folder-modal-list" class="folder-modal-list" role="listbox" aria-label="Source folders"></div>
           </div>
         </details>
       </div>

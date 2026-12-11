@@ -70,6 +70,7 @@ class UIContractTests(unittest.TestCase):
         )
         buttons = re.findall(r'<button[^>]*class="sort-mode-button study-status-button"[^>]*data-filter="([^"]+)"', INDEX)
         self.assertEqual(buttons, ["task", "unanswered", "new"])
+        self.assertRegex(INDEX, r'data-filter="task"[^>]*>\s*<span class="filter-label">Review</span>')
         for key in buttons:
             self.assertNotIn(f'id="sort-{key}-count"', INDEX)
         self.assertIn('id="sort-all-count"', INDEX)
