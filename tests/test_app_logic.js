@@ -1495,3 +1495,21 @@ run("Incremental totals preserve deduplication and match full recomputation", ()
   assert.equal(calls,3);
   console.log("ok - Analysis requests share chunks and recover after failed transport");
 })().catch(error => {console.error(error);process.exitCode=1;});
+
+run("Compact question index restores strings and exact numeric values", () => {
+  const result = evaluate('decodeQuestionIndex({format:2,meta:{contentVersion:"v2",positionCount:1},fields:["id","decisionKind","analysisPath","errorLoss","sourceFolder","isNew"],strings:{decisionKind:["checker"],analysisPath:["data/analysis/checker-1234567890abcdef1234567890abcdef.json"],sourceFolder:[""]},rows:[["a",0,0,.123456789,0,false]]})');
+  assert.equal(result.positions[0].decisionKind,"checker");
+  assert.equal(result.positions[0].errorLoss,.123456789);
+  assert.equal(result.positions[0].sourceFolder,"");
+  assert.equal(result.positions[0].isNew,false);
+  assert.throws(()=>evaluate('decodeQuestionIndex({format:2,meta:{contentVersion:"v2"},fields:["id","analysisPath"],strings:{},rows:[["a","bad"]]})'),/Invalid/);
+});
+run("Preload policy reduces speculative traffic on constrained connections", () => {
+  context.window.navigator = {connection:{saveData:true}};
+  assert.equal(evaluate("preloadPolicy().boards"),0);
+  assert.equal(evaluate("preloadPolicy().analyses"),0);
+  context.window.navigator = {connection:{effectiveType:"3g"}};
+  assert.equal(evaluate("preloadPolicy().boards"),1);
+  delete context.window.navigator;
+  assert.equal(evaluate("preloadPolicy().boards"),3);
+});

@@ -15,6 +15,9 @@ from vendor.xgread._notation import _collapse_unambiguous_hops
 class BuildLogicTests(unittest.TestCase):
     def test_split_dataset_round_trips_and_chunks_are_bounded(self) -> None:
         rows = [{"id": str(i), "decisionKind": "checker" if i < 25 else "take",
+                 "sourceFile": "same.xg", "sourcePath": "matches/same.xg",
+                 "errorLoss": 0.123456789, "isNew": False, "sourceFolder": "",
+                 "winRate": 0.4, "preRollWinRate": None,
                  "candidates": [{"action": "sample", "rank": 1}],
                  **({"quizCandidates": [{"action": "Take"}]} if i >= 25 else {})}
                 for i in range(27)]
@@ -31,11 +34,21 @@ class BuildLogicTests(unittest.TestCase):
             manifest = json.loads((data / "manifest.json").read_text())
             self.assertEqual(manifest["positionCount"], len(rows))
             self.assertEqual(manifest["contentVersion"], index["meta"]["contentVersion"])
+            compact = json.loads((data / "index-v2.json").read_text())
+            self.assertEqual(compact["format"], 2)
+            self.assertEqual(len(compact["rows"]), len(rows))
+            for encoded, expected in zip(compact["rows"], rows):
+                question = {key: compact["strings"][key][value] if key in compact["strings"] else value
+                            for key, value in zip(compact["fields"], encoded) if value is not None}
+                path = question.pop("analysisPath")
+                chunk = json.loads((root / path).read_text())
+                self.assertLessEqual(len(chunk), build.ANALYSIS_CHUNK_SIZE)
+                self.assertEqual({**question, **chunk[question["id"]]}, expected)
             for actual, expected in zip(index["positions"], rows):
                 self.assertNotIn("candidates", actual)
                 path = actual.pop("analysisPath")
                 chunk = json.loads((root / path).read_text())
-                self.assertLessEqual(len(chunk), 24)
+                self.assertLessEqual(len(chunk), build.ANALYSIS_CHUNK_SIZE)
                 self.assertEqual({**actual, **chunk[actual["id"]]}, expected)
 
     def test_source_location_fields_preserve_import_subfolders(self) -> None:

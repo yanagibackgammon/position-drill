@@ -2,7 +2,10 @@
 
 const POSITIONS_ROOT = new URL("./", window.location.href).href;
 const DATA_URL = `${POSITIONS_ROOT}data/positions.json`;
-const INDEX_URL = `${POSITIONS_ROOT}data/index.json`;
+const INDEX_URL = `${POSITIONS_ROOT}data/index-v2.json`;
+const LEGACY_INDEX_URL = `${POSITIONS_ROOT}data/index.json`;
+const INDEX_CACHE_KEY = "position-drill-index-v2";
+const INDEX_CACHE_MARKER = "position-drill-index-cache-marker-v2";
 const MANIFEST_URL = `${POSITIONS_ROOT}data/manifest.json`;
 const ANALYSIS_CACHE_LIMIT = 16;
 const STORAGE_KEY = "yanagi-backgammon-quiz-progress-v1";
@@ -733,14 +736,37 @@ function preloadBoardUrl(url) {
   }
 }
 
+function preloadPolicy() {
+  const connection = window.navigator?.connection;
+  if (connection?.saveData) return { queue: 1, boards: 0, analyses: 0, answers: false };
+  if (["slow-2g", "2g", "3g"].includes(connection?.effectiveType)) {
+    return { queue: 1, boards: 1, analyses: 0, answers: false };
+  }
+  return { queue: BOARD_PRELOAD_COUNT, boards: BOARD_PRELOAD_COUNT, analyses: 1, answers: true };
+}
+
 function preloadBoard(position) {
-  if (!position) return;
-  preloadBoardUrl(absoluteBoardUrl(position));
-  if (position.analysisPath) loadPositionAnalysis(position).catch(() => {});
+  if (position) preloadBoardUrl(absoluteBoardUrl(position));
+}
+
+function preloadQueuedPositions(policy) {
+  // The current question and its requested analysis have priority over future
+  // questions. First warm board images, then at most one speculative chunk.
+  state.boardQueue.slice(0, policy.boards).forEach(preloadBoard);
+  const currentPath = state.current?.analysisPath;
+  const paths = new Set(currentPath ? [currentPath] : []);
+  let remaining = policy.analyses;
+  for (const position of state.boardQueue) {
+    if (remaining <= 0) break;
+    if (!position.analysisPath || paths.has(position.analysisPath)) continue;
+    paths.add(position.analysisPath);
+    remaining--;
+    loadPositionAnalysis(position).catch(() => {});
+  }
 }
 
 function preloadAnswerBoards(position) {
-  if (!position) return;
+  if (!position || !preloadPolicy().answers) return;
   preloadBoardUrl(absoluteBoardUrl(position, { showPip: true }));
   if (position.decisionKind === "checker") {
     const best = orderedCheckerCandidates(position)[0];
@@ -768,18 +794,19 @@ function refillBoardQueue(pool = activePool()) {
     return;
   }
 
+  const policy = preloadPolicy();
   if (state.sortMode !== "random") {
     const ordered = orderedPositions(pool);
     const currentIndex = ordered.findIndex((position) => position.id === state.current?.id);
     const startIndex = currentIndex >= 0 ? currentIndex + 1 : 0;
-    const preloadCount = Math.min(BOARD_PRELOAD_COUNT, Math.max(0, ordered.length - 1));
+    const preloadCount = Math.min(policy.queue, Math.max(0, ordered.length - 1));
     state.boardQueue = [];
     for (let offset = 0; offset < preloadCount; offset += 1) {
       const position = ordered[(startIndex + offset) % ordered.length];
       if (!position || position.id === state.current?.id) continue;
       state.boardQueue.push(position);
-      preloadBoard(position);
     }
+    preloadQueuedPositions(policy);
     return;
   }
 
@@ -788,17 +815,19 @@ function refillBoardQueue(pool = activePool()) {
     (position) => position?.id && position.id !== state.current?.id && activeIds.has(position.id),
   );
 
+  state.boardQueue = state.boardQueue.slice(0, policy.queue);
   const queuedIds = new Set(state.boardQueue.map((position) => position.id));
   if (state.current?.id) queuedIds.add(state.current.id);
-
-  while (state.boardQueue.length < BOARD_PRELOAD_COUNT && queuedIds.size < pool.length) {
-    const choices = pool.filter((position) => !queuedIds.has(position.id));
-    if (!choices.length) break;
-    const position = choices[Math.floor(Math.random() * choices.length)];
-    state.boardQueue.push(position);
-    queuedIds.add(position.id);
-    preloadBoard(position);
+  if (state.boardQueue.length < policy.queue) {
+    const choices = pool.filter(position => !queuedIds.has(position.id));
+    while (state.boardQueue.length < policy.queue && choices.length) {
+      const index = Math.floor(Math.random() * choices.length);
+      state.boardQueue.push(choices[index]);
+      choices[index] = choices[choices.length - 1];
+      choices.pop();
+    }
   }
+  preloadQueuedPositions(policy);
 }
 
 function queuedNextPosition(pool = activePool()) {
@@ -1596,7 +1625,8 @@ function renderCurrent(pool = activePool()) {
   elements.sourceFile.hidden = false;
   elements.empty.hidden = true;
   elements.board.fetchPriority = "high";
-  elements.board.src = absoluteBoardUrl(state.current);
+  const questionUrl = absoluteBoardUrl(state.current);
+  if (elements.board.src !== questionUrl) elements.board.src = questionUrl;
   const currentKindLabel = KIND_LABELS[decisionKind(state.current)] || KIND_LABELS[state.currentKind] || "Position";
   elements.board.alt = `${currentKindLabel} quiz position`;
   updatePositionRecord();
@@ -2194,7 +2224,7 @@ function loadPositionAnalysis(position) {
 
 function prepareCurrentAnalysis(position, reveal = false) {
   if (reveal) answerRequestedFor = position;
-  preloadBoardUrl(absoluteBoardUrl(position, { showPip: true }));
+  if (preloadPolicy().answers) preloadBoardUrl(absoluteBoardUrl(position, { showPip: true }));
   loadPositionAnalysis(position).then(full => {
     if (state.current !== position) return;
     const shouldReveal = answerRequestedFor === position;
@@ -2218,22 +2248,99 @@ function prepareCurrentAnalysis(position, reveal = false) {
   });
 }
 
+function decodeQuestionIndex(raw) {
+  if (raw?.format !== 2 || !Array.isArray(raw.fields) || !Array.isArray(raw.rows)
+      || !raw.meta?.contentVersion || !raw.strings || typeof raw.strings !== "object") {
+    throw new Error("Invalid compact position index");
+  }
+  const fields = raw.fields;
+  if (new Set(fields).size !== fields.length || !fields.includes("id")
+      || !fields.includes("analysisPath") || fields.some(key =>
+        typeof key !== "string" || ["__proto__", "constructor", "prototype"].includes(key))) {
+    throw new Error("Invalid compact index fields");
+  }
+  if (Number(raw.meta.positionCount ?? raw.rows.length) !== raw.rows.length) {
+    throw new Error("Invalid compact index count");
+  }
+  const tables = fields.map(key => Object.prototype.hasOwnProperty.call(raw.strings, key)
+    ? raw.strings[key] : null);
+  const ids = new Set();
+  const positions = raw.rows.map(values => {
+    if (!Array.isArray(values) || values.length !== fields.length) {
+      throw new Error("Invalid compact index row");
+    }
+    const position = {};
+    values.forEach((value, index) => {
+      if (value === null) return;
+      const table = tables[index];
+      if (table !== null) {
+        if (!Array.isArray(table) || !Number.isInteger(value) ||
+            value < 0 || value >= table.length || typeof table[value] !== "string") {
+          throw new Error("Invalid compact index string");
+        }
+        value = table[value];
+      }
+      position[fields[index]] = value;
+    });
+    if (typeof position.id !== "string" || !position.id || ids.has(position.id)
+        || !["checker", "double", "take"].includes(position.decisionKind)
+        || !/^data\/analysis\/(checker|double|take)-[0-9a-f]{32}\.json$/.test(position.analysisPath)) {
+      throw new Error("Invalid or duplicate compact index position");
+    }
+    ids.add(position.id);
+    return position;
+  });
+  return { meta: raw.meta, positions };
+}
+
+function validatePositionVersion(payload, expectedVersion) {
+  if (!Array.isArray(payload.positions) ||
+      (expectedVersion && payload.meta?.contentVersion !== expectedVersion)) {
+    throw new Error("Position data version mismatch");
+  }
+  return payload;
+}
+
+function persistCompactIndex(raw) {
+  // One dataset snapshot only; never mix this cache with study history.
+  // Storage denial or quota exhaustion leaves normal network loading intact.
+  writeLocalDB(INDEX_CACHE_KEY, raw).then(() => {
+    saveLocalJSON(INDEX_CACHE_MARKER, { version: raw.meta.contentVersion });
+  }).catch(() => {});
+}
+
 async function fetchPositionsPayload(expectedVersion = null) {
+  const marker = loadJSON(INDEX_CACHE_MARKER, null);
+  let cached = null;
+  if (marker?.version && (!expectedVersion || marker.version === expectedVersion)) {
+    // Warm start: a tiny manifest plus the durable cache can avoid downloading
+    // the index again. Network failures may use this last-known-good snapshot.
+    const [raw, manifest] = await Promise.all([
+      readLocalDB(INDEX_CACHE_KEY).catch(() => null),
+      expectedVersion ? Promise.resolve({ contentVersion: expectedVersion })
+        : fetchJSON(MANIFEST_URL).catch(() => null),
+    ]);
+    try {
+      if (raw) cached = decodeQuestionIndex(raw);
+      if (cached && (manifest?.contentVersion === cached.meta.contentVersion || !manifest)) {
+        return validatePositionVersion(cached, expectedVersion);
+      }
+    } catch { cached = null; }
+    if (manifest?.contentVersion) expectedVersion = manifest.contentVersion;
+  }
   try {
-    const payload = await fetchWithCacheFallback(INDEX_URL);
-    if (!Array.isArray(payload.positions) || !payload.meta?.contentVersion
-        || (expectedVersion && payload.meta.contentVersion !== expectedVersion)) {
-      throw new Error("Invalid position index");
-    }
+    const raw = await fetchWithCacheFallback(INDEX_URL);
+    const payload = validatePositionVersion(decodeQuestionIndex(raw), expectedVersion);
+    persistCompactIndex(raw);
     return payload;
-  } catch {
-    // Support a mixed deployment or an older cached app/data generation.
-    const payload = await fetchWithCacheFallback(DATA_URL);
-    if (!Array.isArray(payload.positions) ||
-        (expectedVersion && payload.meta?.contentVersion !== expectedVersion)) {
-      throw new Error("Position data version mismatch");
+  } catch (error) {
+    if (cached && (!expectedVersion || cached.meta.contentVersion === expectedVersion)) return cached;
+    // Compatibility with a partially updated CDN or older published data.
+    for (const url of [LEGACY_INDEX_URL, DATA_URL]) {
+      try { return validatePositionVersion(await fetchWithCacheFallback(url), expectedVersion); }
+      catch {}
     }
-    return payload;
+    throw error;
   }
 }
 
@@ -2242,7 +2349,8 @@ async function syncPositions({ initial = false, payload = null } = {}) {
   const nextVersion = String(payload.meta?.contentVersion || payload.meta?.generatedAt || payload.meta?.positionCount || Date.now());
   if (!initial && nextVersion === state.dataVersion) return false;
 
-  const previousId = state.current?.id || null;
+  const previous = state.current;
+  const previousId = previous?.id || null;
   state.positions = (payload.positions || []).filter((position) => decisionKind(position));
   totalCache = null;
   const availableFolders = new Set(availableFolderFilters());
@@ -2259,7 +2367,22 @@ async function syncPositions({ initial = false, payload = null } = {}) {
   if (theme) document.documentElement.style.setProperty("--theme", theme);
 
   if (previousId) {
-    state.current = state.positions.find((position) => position.id === previousId) || null;
+    const replacement = state.positions.find((position) => position.id === previousId) || null;
+    // Keep an in-flight answer, PIP toggle or selected move when its underlying
+    // board and analysis are byte-identical. Changed questions render afresh.
+    if (replacement && previous.analysisPath && previous.analysisPath === replacement.analysisPath
+        && previous.boardImage === replacement.boardImage
+        && previous.quizBoardImage === replacement.quizBoardImage
+        && positionMatchesActiveFilters(replacement, state.currentKind)) {
+      state.current = previous;
+      const pool = activePool();
+      updateCounts(pool);
+      updateTotals();
+      updatePositionRecord();
+      refillBoardQueue(pool);
+      return true;
+    }
+    state.current = replacement;
   }
   renderCurrent();
   return true;
