@@ -4,7 +4,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 STYLES = (ROOT / "styles.css").read_text(encoding="utf-8")
-GUIDE = (ROOT / "guide.html").read_text(encoding="utf-8")
 INDEX = (ROOT / "index.html").read_text(encoding="utf-8")
 
 
@@ -35,7 +34,7 @@ class UIContractTests(unittest.TestCase):
 
     def test_only_approved_literal_font_sizes_are_used(self):
         approved = {11, 15, 19, 23, 27, 31, 39}
-        for filename, source in (("styles.css", STYLES), ("guide.html", GUIDE)):
+        for filename, source in (("styles.css", STYLES),):
             literal_sizes = {
                 int(value)
                 for value in re.findall(r"font-size\s*:\s*(\d+)px\b", source)
@@ -84,8 +83,7 @@ class UIContractTests(unittest.TestCase):
     def test_review_and_position_type_wording(self):
         self.assertIn('title="More incorrect answers than correct ones"', INDEX)
         self.assertIn('>Holding Game</button>', INDEX)
-        self.assertIn("Holding Game（", GUIDE)
-        self.assertIn("Position Type（局面分類）", GUIDE)
+        self.assertFalse((ROOT / "guide.html").exists())
 
     def test_sort_buttons_are_english_and_random_is_first(self):
         buttons = re.findall(r'<button[^>]*data-sort-mode="([^"]+)"[^>]*aria-pressed="([^"]+)"[^>]*>([^<]+)</button>', INDEX)

@@ -124,7 +124,7 @@ The workflow:
 7. Uploads `dist/` as the GitHub Pages artifact
 8. Deploys GitHub Pages
 
-The app checks `data/positions.json` for updates every five minutes while open and again when the tab becomes active. Requests revalidate a stable URL and concurrent refreshes are suppressed. The first data request runs alongside browser-storage restoration. CSS and JavaScript are content-versioned at build time; the compact JSON includes a content revision that stays stable across unchanged rebuilds. The current answer board and upcoming question boards are preloaded at low priority, and unchanged sorted pools reuse their ordering.
+The app loads a lightweight `data/index.json` and fetches analysis in content-addressed chunks of up to 24 positions. `data/manifest.json` is revalidated every five minutes, on tab activation and when the connection returns; the index is fetched again only when needed. The full `data/positions.json` remains available as a compatibility fallback. Board images are content-addressed and identical diagrams are deduplicated. Current and upcoming analysis and board images are preloaded, static filters and sort order are cached, and totals update incrementally. Local storage keys are unchanged; backup writes are coalesced. The public user guide has been retired.
 
 ## Local checks
 

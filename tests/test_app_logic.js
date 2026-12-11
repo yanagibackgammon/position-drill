@@ -1444,3 +1444,27 @@ run("Board preloading includes hidden question and answer variants", () => {
   evaluate('preloadAnswerBoards(preloadTestPosition)');
   assert.equal(evaluate("boardPreloadCache.size"), 3);
 });
+
+run("Static filtering cache updates for settings and live Review records", () => {
+  evaluate('state.positions = [{id:"a",decisionKind:"checker",errorLoss:.06},{id:"b",decisionKind:"checker",errorLoss:.03}]; state.currentKind="checker"; state.matchType="all"; state.errorThreshold=50; state.folderFilters=[]; state.gamePhaseFilters=[]; state.filters={task:false,unanswered:false,new:false}; state.progress={};');
+  assert.deepEqual(Array.from(evaluate('activePool().map(p=>p.id)')), ["a"]);
+  evaluate('state.errorThreshold=20; state.filters.task=true; state.progress.b={correct:0,wrong:1};');
+  assert.deepEqual(Array.from(evaluate('activePool().map(p=>p.id)')), ["b"]);
+  evaluate('state.progress.a={correct:0,wrong:2};');
+  assert.deepEqual(Array.from(evaluate('activePool().map(p=>p.id)')), ["a","b"]);
+});
+run("Content addressed boards keep stable URLs across data revisions", () => {
+  evaluate('state.dataVersion="v1";');
+  const path = "assets/boards/1234567890abcdef1234567890abcdef.svg";
+  const first = evaluate(`absoluteAssetUrl("${path}")`);
+  evaluate('state.dataVersion="v2";');
+  assert.equal(evaluate(`absoluteAssetUrl("${path}")`), first);
+  assert.match(evaluate('absoluteAssetUrl("legacy.svg")'), /v=v2/);
+});
+run("Incremental totals preserve deduplication and match full recomputation", () => {
+  evaluate('state.positions=[{id:"a",decisionKind:"checker",xgid:"shared"},{id:"b",decisionKind:"checker",xgid:"shared"}]; state.progress={}; state.current=state.positions[1];');
+  evaluate('cachedTotalRecord(); recordResult("correct"); recordResult("wrong");');
+  assert.equal(evaluate('cachedTotalRecord().correct'), evaluate('totalRecord().correct'));
+  assert.equal(evaluate('cachedTotalRecord().wrong'), evaluate('totalRecord().wrong'));
+  assert.equal(evaluate('cachedTotalRecord().correct'), 1);
+});

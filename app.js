@@ -2,6 +2,9 @@
 
 const POSITIONS_ROOT = new URL("./", window.location.href).href;
 const DATA_URL = `${POSITIONS_ROOT}data/positions.json`;
+const INDEX_URL = `${POSITIONS_ROOT}data/index.json`;
+const MANIFEST_URL = `${POSITIONS_ROOT}data/manifest.json`;
+const ANALYSIS_CACHE_LIMIT = 16;
 const STORAGE_KEY = "yanagi-backgammon-quiz-progress-v1";
 const SETTINGS_KEY = "yanagi-backgammon-quiz-settings-v1";
 const FILTER_MODE_VERSION = 5;
@@ -127,9 +130,14 @@ function loadJSON(key, fallback) {
   }
 }
 
+const lastSavedJSON = new Map();
+
 function saveLocalJSON(key, value) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    const serialized = JSON.stringify(value);
+    if (lastSavedJSON.get(key) === serialized) return;
+    localStorage.setItem(key, serialized);
+    lastSavedJSON.set(key, serialized);
   } catch (error) {
     console.warn(`localStorage write failed: ${key}`, error);
   }
@@ -183,8 +191,22 @@ async function writeLocalDB(key, value) {
   db.close();
 }
 
+// Keep localStorage synchronous for durability; serialize and coalesce backup writes.
+const mirrorPending = new Map();
+const mirrorRunning = new Set();
+
 function mirrorLocalDB(key, value) {
-  writeLocalDB(key, value).catch(() => {});
+  mirrorPending.set(key, value);
+  if (mirrorRunning.has(key)) return;
+  mirrorRunning.add(key);
+  (async () => {
+    while (mirrorPending.has(key)) {
+      const latest = mirrorPending.get(key);
+      mirrorPending.delete(key);
+      try { await writeLocalDB(key, latest); } catch {}
+    }
+    mirrorRunning.delete(key);
+  })();
 }
 
 async function loadLocalOrBackupObject(key, fallback = {}) {
@@ -511,20 +533,40 @@ function normalizeGamePhaseFilters(value) {
   return Array.isArray(value) ? GAME_PHASES.filter(tag => value.includes(tag)) : [];
 }
 
-function positionMatchesActiveFilters(position, kind) {
+function positionMatchesStaticFilters(position, kind) {
   if (!matchesErrorThreshold(position)) return false;
   if (kind !== "all" && decisionKind(position) !== kind) return false;
   if (state.folderFilters.length && !folderFilterMatches(position)) return false;
   if (state.matchType !== "all" && positionMatchType(position) !== state.matchType) return false;
-  if (state.filters.task && !isChallenge(position)) return false;
-  if (state.filters.unanswered && !isUnanswered(position)) return false;
-  if (state.filters.new && !isNewPosition(position)) return false;
   if (state.gamePhaseFilters.length && !classifyGamePhases(position).some(tag => state.gamePhaseFilters.includes(tag))) return false;
   return true;
 }
 
+function positionMatchesStudyFilters(position) {
+  if (state.filters.task && !isChallenge(position)) return false;
+  if (state.filters.unanswered && !isUnanswered(position)) return false;
+  if (state.filters.new && !isNewPosition(position)) return false;
+  return true;
+}
+
+function positionMatchesActiveFilters(position, kind) {
+  return positionMatchesStaticFilters(position, kind) && positionMatchesStudyFilters(position);
+}
+
+let staticPoolCache = null;
+
 function filteredPositionsForKind(kind) {
-  return state.positions.filter((position) => positionMatchesActiveFilters(position, kind));
+  const key = JSON.stringify([kind, state.matchType, state.errorThreshold,
+    state.folderFilters, state.gamePhaseFilters]);
+  if (!staticPoolCache || staticPoolCache.positions !== state.positions
+      || staticPoolCache.key !== key) {
+    staticPoolCache = { positions: state.positions, key,
+      pool: state.positions.filter(position => positionMatchesStaticFilters(position, kind)) };
+  }
+  const pool = staticPoolCache.pool;
+  // Review/Unanswered depend on live study records; New may depend on the clock.
+  return state.filters.task || state.filters.unanswered || state.filters.new
+    ? pool.filter(positionMatchesStudyFilters) : pool.slice();
 }
 
 function activePool() {
@@ -624,7 +666,10 @@ function nextPositionForCurrentSort(pool, currentId = null) {
 
 function absoluteAssetUrl(path) {
   const url = new URL(path || "", POSITIONS_ROOT);
-  if (state.dataVersion) url.searchParams.set("v", state.dataVersion);
+  // New boards have content-addressed filenames; legacy boards remain versioned.
+  if (state.dataVersion && !/\/[0-9a-f]{32}\.svg$/.test(url.pathname)) {
+    url.searchParams.set("v", state.dataVersion);
+  }
   return url.href;
 }
 
@@ -664,8 +709,11 @@ function preloadBoardUrl(url) {
   const image = new Image();
   image.decoding = "async";
   image.fetchPriority = "low";
-  image.src = url;
+  image.onerror = () => {
+    if (boardPreloadCache.get(url) === image) boardPreloadCache.delete(url);
+  };
   boardPreloadCache.set(url, image);
+  image.src = url;
   trimBoardPreloadCache();
 
   if (typeof image.decode === "function") {
@@ -674,7 +722,9 @@ function preloadBoardUrl(url) {
 }
 
 function preloadBoard(position) {
-  if (position) preloadBoardUrl(absoluteBoardUrl(position));
+  if (!position) return;
+  preloadBoardUrl(absoluteBoardUrl(position));
+  if (position.analysisPath) loadPositionAnalysis(position).catch(() => {});
 }
 
 function preloadAnswerBoards(position) {
@@ -691,6 +741,8 @@ function resetBoardQueue({ clearCache = false } = {}) {
   if (clearCache) {
     boardPreloadCache.clear();
     orderedPoolCache = null;
+    staticPoolCache = null;
+    analysisCache.clear();
   }
 }
 
@@ -1191,6 +1243,25 @@ function emptySummaryAnalysisHTML() {
 }
 
 
+let totalCache = null;
+
+function cachedTotalRecord() {
+  if (!totalCache || totalCache.positions !== state.positions || totalCache.progress !== state.progress) {
+    const representatives = new Map();
+    let correct = 0, wrong = 0;
+    for (const position of state.positions) {
+      const key = progressKey(position);
+      if (!key || representatives.has(key)) continue;
+      representatives.set(key, position);
+      const record = recordFor(position);
+      correct += record.correct;
+      wrong += record.wrong;
+    }
+    totalCache = { positions: state.positions, progress: state.progress, representatives, correct, wrong };
+  }
+  return totalCache;
+}
+
 function totalRecord() {
   let correct = 0;
   let wrong = 0;
@@ -1266,7 +1337,7 @@ function updatePositionRecord() {
 }
 
 function updateTotals() {
-  const total = totalRecord();
+  const total = cachedTotalRecord();
   elements.totalCorrect.textContent = String(total.correct);
   elements.totalWrong.textContent = String(total.wrong);
   updateToday();
@@ -1440,6 +1511,8 @@ function resetAnswerUI() {
   elements.card.classList.remove("is-pip-revealed");
   elements.answerPanel.hidden = false;
   elements.answerButton.hidden = false;
+  elements.answerButton.textContent = "CHECK";
+  elements.answerButton.disabled = false;
   elements.judgeButtons.hidden = true;
   elements.nextButton.hidden = false;
   elements.correctButton.setAttribute("aria-pressed", "false");
@@ -1474,6 +1547,8 @@ function renderEmptyDrillState() {
 
   elements.answerPanel.hidden = false;
   elements.answerButton.hidden = false;
+  elements.answerButton.textContent = "CHECK";
+  elements.answerButton.disabled = false;
   elements.judgeButtons.hidden = true;
   elements.nextButton.hidden = false;
 
@@ -1509,21 +1584,36 @@ function renderCurrent(pool = activePool()) {
   const currentKindLabel = KIND_LABELS[decisionKind(state.current)] || KIND_LABELS[state.currentKind] || "Position";
   elements.board.alt = `${currentKindLabel} quiz position`;
   updatePositionRecord();
-  populateAnswerData();
   resetAnswerUI();
-  preloadAnswerBoards(state.current);
+  if (state.current.analysisPath && !Array.isArray(state.current.candidates)) {
+    elements.actionAnalysis.innerHTML = '<div class="action-list" aria-hidden="true"></div>';
+    elements.summaryAnalysis.innerHTML = summaryAnalysisHTML(state.current);
+    elements.sourceFile.textContent = sourceFileLabel(state.current);
+    prepareCurrentAnalysis(state.current);
+  } else {
+    populateAnswerData();
+    preloadAnswerBoards(state.current);
+  }
   refillBoardQueue(pool);
 }
 
 function recordResult(result) {
   if (!state.current || (result !== "correct" && result !== "wrong")) return false;
 
+  const total = cachedTotalRecord();
+  const representative = total.representatives.get(progressKey(state.current));
+  const before = representative ? recordFor(representative) : null;
   const record = recordFor(state.current);
   if (result === "correct") record.correct += 1;
   else record.wrong += 1;
   state.progress[progressKey(state.current)] = record;
   if (state.current.id && state.current.id !== progressKey(state.current)) {
     delete state.progress[state.current.id];
+  }
+  if (representative) {
+    const after = recordFor(representative);
+    total.correct += after.correct - before.correct;
+    total.wrong += after.wrong - before.wrong;
   }
   saveProgress();
 
@@ -1549,6 +1639,12 @@ function togglePreAnswerPip() {
 
 function showAnswer() {
   if (!state.current) return;
+  if (state.current.analysisPath && !Array.isArray(state.current.candidates)) {
+    elements.answerButton.textContent = "LOADING";
+    elements.answerButton.disabled = true;
+    prepareCurrentAnalysis(state.current, true);
+    return;
+  }
   state.answered = true;
   state.pipRevealed = false;
   state.selectedCheckerCandidateIndex = null;
@@ -2022,11 +2118,95 @@ function installEvents() {
   elements.actionAnalysis.addEventListener("keydown", handleCubeCandidateInteraction);
 }
 
+const analysisCache = new Map();
+let answerRequestedFor = null;
+
+async function fetchJSON(url, cache = "no-cache") {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch(url, { cache, signal: controller.signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+async function fetchWithCacheFallback(url, cache = "no-cache") {
+  try {
+    return await fetchJSON(url, cache);
+  } catch (error) {
+    // A previously cached response can keep the drill usable offline.
+    try { return await fetchJSON(url, "force-cache"); }
+    catch { throw error; }
+  }
+}
+
+function loadPositionAnalysis(position) {
+  if (!position.analysisPath) return Promise.resolve(position);
+  const path = position.analysisPath;
+  if (!/^data\/analysis\/(checker|double|take)-[0-9a-f]{32}\.json$/.test(path)) {
+    return Promise.reject(new Error("Invalid analysis path"));
+  }
+  let request = analysisCache.get(path);
+  if (request) analysisCache.delete(path);
+  else {
+    request = fetchWithCacheFallback(new URL(path, POSITIONS_ROOT).href, "force-cache")
+      .catch(error => {
+        if (analysisCache.get(path) === request) analysisCache.delete(path);
+        throw error;
+      });
+  }
+  analysisCache.set(path, request);
+  while (analysisCache.size > ANALYSIS_CACHE_LIMIT) {
+    analysisCache.delete(analysisCache.keys().next().value);
+  }
+  return request.then(details => {
+    const detail = details[position.id];
+    if (!detail || !Array.isArray(detail.candidates)) throw new Error("Missing position analysis");
+    return { ...position, ...detail };
+  });
+}
+
+function prepareCurrentAnalysis(position, reveal = false) {
+  if (reveal) answerRequestedFor = position;
+  preloadBoardUrl(absoluteBoardUrl(position, { showPip: true }));
+  loadPositionAnalysis(position).then(full => {
+    if (state.current !== position) return;
+    const shouldReveal = answerRequestedFor === position;
+    answerRequestedFor = null;
+    state.current = full;
+    // Keep the user's pre-answer PIP toggle and question state intact.
+    populateAnswerData();
+    preloadAnswerBoards(full);
+    elements.answerButton.textContent = "CHECK";
+    elements.answerButton.disabled = false;
+    if (shouldReveal) showAnswer();
+  }).catch(error => {
+    if (state.current !== position) return;
+    console.warn("position analysis unavailable", error);
+    if (answerRequestedFor === position) {
+      answerRequestedFor = null;
+      elements.answerButton.textContent = "RETRY";
+    }
+    elements.answerButton.disabled = false;
+  });
+}
+
 async function fetchPositionsPayload() {
-  // Revalidate the cached dataset instead of downloading a new URL every time.
-  const response = await fetch(DATA_URL, { cache: "no-cache" });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
+  try {
+    const payload = await fetchWithCacheFallback(INDEX_URL);
+    if (!Array.isArray(payload.positions) || !payload.meta?.contentVersion) {
+      throw new Error("Invalid position index");
+    }
+    return payload;
+  } catch {
+    // Support a mixed deployment or an older cached app/data generation.
+    const payload = await fetchWithCacheFallback(DATA_URL);
+    if (!Array.isArray(payload.positions)) throw new Error("Invalid position data");
+    return payload;
+  }
 }
 
 async function syncPositions({ initial = false, payload = null } = {}) {
@@ -2036,6 +2216,7 @@ async function syncPositions({ initial = false, payload = null } = {}) {
 
   const previousId = state.current?.id || null;
   state.positions = (payload.positions || []).filter((position) => decisionKind(position));
+  totalCache = null;
   const availableFolders = new Set(availableFolderFilters());
   const validFolderFilters = state.folderFilters.filter((filter) => availableFolders.has(filter));
   if (validFolderFilters.length !== state.folderFilters.length) {
@@ -2062,6 +2243,14 @@ async function refreshPositionsSilently() {
   if (refreshInFlight) return;
   refreshInFlight = true;
   try {
+    if (state.dataVersion) {
+      try {
+        const manifest = await fetchJSON(MANIFEST_URL);
+        if (manifest.contentVersion === state.dataVersion) return;
+      } catch {
+        // Older deployment or temporarily unavailable manifest: revalidate index.
+      }
+    }
     await syncPositions();
   } catch (error) {
     console.warn("positions sync failed", error);
@@ -2129,6 +2318,19 @@ async function start() {
   }
 
   window.setInterval(refreshPositionsSilently, SYNC_INTERVAL_MS);
+  window.addEventListener("online", () => {
+    refreshPositionsSilently();
+    if (state.current?.analysisPath && !Array.isArray(state.current.candidates)) {
+      prepareCurrentAnalysis(state.current);
+    }
+  });
+  elements.board.addEventListener("error", () => {
+    if (!state.current || !elements.board.src) return;
+    const url = new URL(elements.board.src);
+    if (url.searchParams.has("retry")) return;
+    url.searchParams.set("retry", "1");
+    elements.board.src = url.href;
+  });
   window.addEventListener("pagehide", () => {
     saveProgress();
     saveDaily();

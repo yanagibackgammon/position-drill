@@ -1714,6 +1714,61 @@ def validate_output_rows(rows: list[dict[str, Any]]) -> None:
                 )
 
 
+def compact_json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+def write_board_asset(directory: str, svg: str) -> str:
+    """Content-address identical SVGs and keep unchanged diagrams cacheable."""
+    content = svg.encode("utf-8")
+    digest = hashlib.sha256(content).hexdigest()[:32]
+    relative = f"assets/{directory}/{digest}.svg"
+    path = DIST_DIR / relative
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    return relative
+
+
+def write_split_dataset(payload: dict[str, Any]) -> None:
+    """Publish a lightweight question index and bounded analysis chunks."""
+    rows = payload["positions"]
+    meta = {key: value for key, value in payload["meta"].items()
+            if key not in {"matches", "generatedAt"}}
+    index_rows = []
+    for kind in ("checker", "double", "take"):
+        group = [row for row in rows if row["decisionKind"] == kind]
+        for offset in range(0, len(group), 24):
+            batch = group[offset:offset + 24]
+            details = {row["id"]: {key: row[key] for key in ("candidates", "quizCandidates")
+                                   if key in row} for row in batch}
+            content = compact_json(details)
+            digest = hashlib.sha256(content.encode("utf-8")).hexdigest()[:32]
+            relative = f"data/analysis/{kind}-{digest}.json"
+            path = DIST_DIR / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+            for row in batch:
+                entry = {key: value for key, value in row.items()
+                         if key not in {"candidates", "quizCandidates"}}
+                entry["analysisPath"] = relative
+                index_rows.append(entry)
+    # Preserve the legacy dataset order and validate every row is represented.
+    order = {row["id"]: i for i, row in enumerate(rows)}
+    index_rows.sort(key=lambda row: order[row["id"]])
+    if len(index_rows) != len(rows):
+        raise RuntimeError("Split dataset is missing positions")
+    index = {"meta": meta, "positions": index_rows}
+    (DATA_DIR / "index.json").write_text(compact_json(index), encoding="utf-8")
+    (DATA_DIR / "manifest.json").write_text(
+        compact_json({"contentVersion": meta["contentVersion"],
+                      "positionCount": len(index_rows), "schemaVersion": 1}),
+        encoding="utf-8",
+    )
+    print(f"Split dataset: index {len(compact_json(index).encode('utf-8')):,} bytes; "
+          f"full {len(compact_json(payload).encode('utf-8')):,} bytes.")
+
+
 def build() -> None:
     cfg = load_config()
     if DIST_DIR.exists():
@@ -1724,7 +1779,6 @@ def build() -> None:
     # public UI files into the Pages artifact; source XG/build files stay out.
     public_files = (
         "index.html",
-        "guide.html",
         "app.js",
         "styles.css",
         "favicon.ico",
@@ -1868,30 +1922,11 @@ def build() -> None:
                     if row["onRollOpponent"] != row["player"]:
                         row["onRollOpponent"] = "Opponent"
                 ensure_row_probabilities(row)
-                board_relative = f"assets/boards/{row['id']}.svg"
-                quiz_board_relative = f"assets/boards-quiz/{row['id']}.svg"
-                row["boardImage"] = board_relative
-                row["quizBoardImage"] = quiz_board_relative
                 quiz_render_row, quiz_marker = quiz_render_state(row)
-                # Keep both variants of the exact same quiz position:
-                # boardImage reveals PIP counts; quizBoardImage keeps them hidden.
-                (DIST_DIR / board_relative).write_text(
-                    render_board_svg(
-                        quiz_render_row,
-                        show_pip_counts=True,
-                        on_roll_marker=quiz_marker,
-                    ),
-                    encoding="utf-8",
-                )
-                (DIST_DIR / quiz_board_relative).parent.mkdir(parents=True, exist_ok=True)
-                (DIST_DIR / quiz_board_relative).write_text(
-                    render_board_svg(
-                        quiz_render_row,
-                        show_pip_counts=False,
-                        on_roll_marker=quiz_marker,
-                    ),
-                    encoding="utf-8",
-                )
+                row["boardImage"] = write_board_asset("boards", render_board_svg(
+                    quiz_render_row, show_pip_counts=True, on_roll_marker=quiz_marker))
+                row["quizBoardImage"] = write_board_asset("boards-quiz", render_board_svg(
+                    quiz_render_row, show_pip_counts=False, on_roll_marker=quiz_marker))
 
                 if row.get("decisionKind") == "checker":
                     for candidate in row.get("candidates") or []:
@@ -1899,42 +1934,14 @@ def build() -> None:
                         move_highlights = candidate.pop("_moveHighlights", None)
                         if after_position is None:
                             continue
-                        move_board_relative = (
-                            f"assets/boards-moves/{row['id']}-{int(candidate.get('rank') or 0)}.svg"
-                        )
                         move_board_row = dict(row)
                         move_board_row["position"] = after_position
-                        candidate["moveBoardImage"] = move_board_relative
-                        (DIST_DIR / move_board_relative).parent.mkdir(parents=True, exist_ok=True)
-                        (DIST_DIR / move_board_relative).write_text(
-                            render_board_svg(
-                                move_board_row,
-                                show_pip_counts=True,
-                                move_highlights=move_highlights,
-                            ),
-                            encoding="utf-8",
-                        )
-                elif row.get("decisionKind") in {"double", "take"}:
-                    action_candidates = (
-                        row.get("quizCandidates")
-                        if row.get("decisionKind") == "take"
-                        else row.get("candidates")
-                    ) or []
-                    for candidate in action_candidates:
-                        action_board_relative = (
-                            f"assets/boards-actions/{row['id']}-{int(candidate.get('rank') or 0)}.svg"
-                        )
-                        action_board_row, action_marker = cube_action_render_state(row, candidate)
-                        candidate["actionBoardImage"] = action_board_relative
-                        (DIST_DIR / action_board_relative).parent.mkdir(parents=True, exist_ok=True)
-                        (DIST_DIR / action_board_relative).write_text(
-                            render_board_svg(
-                                action_board_row,
-                                show_pip_counts=True,
-                                on_roll_marker=action_marker,
-                            ),
-                            encoding="utf-8",
-                        )
+                        candidate["moveBoardImage"] = write_board_asset(
+                            "boards-moves", render_board_svg(
+                                move_board_row, show_pip_counts=True,
+                                move_highlights=move_highlights))
+                # Double/Take diagrams are fixed before the cube offer.
+                # Their unused candidate SVGs need not be generated.
 
                 rows.append(row)
 
@@ -1991,6 +1998,7 @@ def build() -> None:
         json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
         encoding="utf-8",
     )
+    write_split_dataset(payload)
     dated_sources = [summary for summary in match_summaries if summary.get("sourceUploadedAt")]
     new_sources = [summary for summary in match_summaries if summary.get("isNew")]
     new_rows = [row for row in rows if row.get("isNew")]
