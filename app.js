@@ -46,6 +46,8 @@ const SORT_MODE_ORDER = ["filename", "added", "random"];
 const SORT_DIRECTION_ORDER = ["desc", "asc"];
 const ERROR_THRESHOLDS = [20, 50, 100];
 const DEFAULT_ERROR_THRESHOLD = 50;
+const GAME_PHASES = Object.freeze(["opening","race","bearoff","holding","backgame","prime","blitz","closeout","late-contact"]);
+const gamePhaseCache = new WeakMap();
 
 const state = {
   positions: [],
@@ -66,6 +68,7 @@ const state = {
   sortMode: "random",
   sortDirection: "desc",
   errorThreshold: DEFAULT_ERROR_THRESHOLD,
+  gamePhaseFilters: [],
 };
 
 const elements = {
@@ -86,6 +89,7 @@ const elements = {
   sortNewCount: document.getElementById("sort-new-count"),
   sortModeButtons: [...document.querySelectorAll("[data-sort-mode]")],
   errorThresholdButtons: [...document.querySelectorAll("[data-error-threshold]")],
+  gamePhaseButtons: [...document.querySelectorAll("[data-game-phase]")],
   board: document.getElementById("board-image"),
   positionCorrect: document.getElementById("position-correct"),
   positionWrong: document.getElementById("position-wrong"),
@@ -233,6 +237,7 @@ function saveSettings() {
     sortMode: state.sortMode,
     sortDirection: state.sortDirection,
     errorThreshold: state.errorThreshold,
+    gamePhaseFilters: state.gamePhaseFilters.slice(),
     filterModeVersion: FILTER_MODE_VERSION,
   };
   saveLocalJSON(SETTINGS_KEY, settings);
@@ -418,6 +423,93 @@ function matchesErrorThreshold(position, threshold = state.errorThreshold) {
   return Number.isFinite(loss) && loss >= 0 && loss + 1e-12 >= threshold / 1000;
 }
 
+// Classify the original question board, not a selected answer.  Both colours
+// are evaluated in their own 1..24 coordinate system; the labels are nonexclusive.
+function classifyGamePhases(position) {
+  if (!position || typeof position !== "object") return [];
+  const cached = gamePhaseCache.get(position);
+  if (cached) return cached;
+  const board = position.decisionKind === "take" && Array.isArray(position.quizPosition)
+    ? position.quizPosition : position.position;
+  if (!Array.isArray(board) || board.length !== 26 ||
+      !board.every(n => Number.isInteger(n) && Math.abs(n) <= 15) ||
+      board[0] > 0 || board[25] < 0) return [];
+  const sides = [1, -1].map(sign => {
+    const points = Array.from({length:25}, (_, p) =>
+      p === 0 ? 0 : Math.max(0, sign * board[sign === 1 ? p : 25 - p]));
+    const bar = sign === 1 ? board[25] : -board[0];
+    const count = points.reduce((sum, n) => sum + n, bar);
+    const pip = points.reduce((sum, n, p) => sum + n * p, bar * 25);
+    const home = points.slice(1, 7);
+    const outside = points.slice(7).reduce((sum, n) => sum + n, bar);
+    return {points, bar, count, pip, off:15-count, outside,
+      homeMade:home.filter(n => n >= 2).length,
+      homeCount:home.reduce((sum,n) => sum+n,0),
+      backAnchors:points.slice(19,25).filter(n => n >= 2).length,
+      holdingAnchors:points.slice(18,25).filter(n => n >= 2).length,
+      rear:bar ? 25 : points.findLastIndex(n => n > 0)};
+  });
+  const [black, white] = sides;
+  if (sides.some(s => s.count <= 0 || s.count > 15)) return [];
+  const race = black.bar === 0 && white.bar === 0 && black.rear + white.rear < 25;
+  const tags = new Set();
+  if (race) tags.add("race");
+  if (sides.some(s => s.outside === 0)) tags.add("bearoff");
+  if (!race && sides.some(s => s.off > 0)) tags.add("late-contact");
+
+  // XG event indices include cube events.  The opening classification uses
+  // the first six recorded events only for actual match history.
+  // For standalone XGP, accept only an intact near-start board conservatively.
+  const start = Array(26).fill(0);
+  for (const [p,n] of [[24,2],[13,5],[8,3],[6,5]]) {
+    start[p] = n; start[25-p] = -n;
+  }
+  const initialDistance = board.reduce((sum,n,p) => sum + Math.abs(n-start[p]),0);
+  const moveNumber = Number(position.moveNumber);
+  if (!race && sides.every(s => s.off === 0) &&
+      ((position.classification !== "Position" && Number.isInteger(moveNumber) &&
+        moveNumber >= 1 && moveNumber <= 6) ||
+       (position.classification === "Position" && initialDistance <= 12 &&
+        sides.every(s => s.bar === 0 && s.pip >= 137 && s.pip <= 167)))) {
+    tags.add("opening");
+  }
+
+  if (!race) for (let i=0;i<2;i++) {
+    const side = sides[i], enemy = sides[1-i];
+    const deficit = side.pip - enemy.pip;
+    // A deep two-anchor structure plus a substantial racing deficit.
+    if (side.backAnchors >= 2 && deficit >= 30 && side.pip >= enemy.pip * 1.25)
+      tags.add("backgame");
+    // One enemy-home/bar-point anchor, no own bar checker, and a racing deficit.
+    if (side.holdingAnchors === 1 && side.bar === 0 && deficit >= 10)
+      tags.add("holding");
+    // Enemy checkers must still be behind a run of >=4 made points, and
+    // within a die's reach of that run (bar is distance 0 in this orientation).
+    for (let first=1;first<=21;first++) {
+      if (side.points[first]<2 || (first>1 && side.points[first-1]>=2)) continue;
+      let end=first;
+      while (end<=24 && side.points[end]>=2) end++;
+      if (end-first<4) continue;
+      const trapped = (enemy.bar>0 && first<=6) ||
+        Array.from({length: Math.min(6, first-1)}, (_, j) => first-1-j)
+          .some(p => enemy.points[25-p]>0);
+      if (trapped) tags.add("prime");
+    }
+    // Structural proxy for active blitz: enemy on bar, strong home board,
+    // no enemy home-board anchor, and substantial attacking material.
+    if (enemy.bar>0 && side.bar===0 && side.homeMade>=3 && side.homeCount>=8 &&
+        enemy.backAnchors===0) tags.add("blitz");
+    if (enemy.bar>0 && side.homeMade===6) tags.add("closeout");
+  }
+  const result = GAME_PHASES.filter(tag => tags.has(tag));
+  gamePhaseCache.set(position,result);
+  return result;
+}
+
+function normalizeGamePhaseFilters(value) {
+  return Array.isArray(value) ? GAME_PHASES.filter(tag => value.includes(tag)) : [];
+}
+
 function positionMatchesActiveFilters(position, kind) {
   if (!matchesErrorThreshold(position)) return false;
   if (kind !== "all" && decisionKind(position) !== kind) return false;
@@ -426,6 +518,7 @@ function positionMatchesActiveFilters(position, kind) {
   if (state.filters.task && !isChallenge(position)) return false;
   if (state.filters.unanswered && !isUnanswered(position)) return false;
   if (state.filters.new && !isNewPosition(position)) return false;
+  if (state.gamePhaseFilters.length && !classifyGamePhases(position).some(tag => state.gamePhaseFilters.includes(tag))) return false;
   return true;
 }
 
@@ -1160,7 +1253,7 @@ function updateTotals() {
 
 function updateCounts() {
   // The left menu cell shows the final number of positions after every current
-  // condition has been applied: kind, match type, Task/Unanswered/New, error and source folder.
+  // condition has been applied: kind, match type, Task/Unanswered/New, error, game phase and source folder.
   const filteredCount = filteredPositionsForKind(state.currentKind).length;
   if (elements.positionCount) elements.positionCount.textContent = String(filteredCount);
 }
@@ -1640,6 +1733,25 @@ function setErrorThreshold(value) {
   renderCurrent();
 }
 
+function syncGamePhaseButtons() {
+  elements.gamePhaseButtons.forEach(button => {
+    const active = state.gamePhaseFilters.includes(button.dataset.gamePhase);
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+}
+
+function toggleGamePhase(tag) {
+  if (!GAME_PHASES.includes(tag)) return;
+  state.gamePhaseFilters = normalizeGamePhaseFilters(state.gamePhaseFilters.includes(tag)
+    ? state.gamePhaseFilters.filter(item => item !== tag)
+    : [...state.gamePhaseFilters, tag]);
+  resetCurrentSelection();
+  syncGamePhaseButtons();
+  saveSettings();
+  renderCurrent();
+}
+
 function syncFilterButtons() {
   updateSortModalCounts();
   elements.filterButtons.forEach((button) => {
@@ -1679,6 +1791,7 @@ function renderFolderModal() {
   updateSortModalCounts();
   syncSortModeButtons();
   syncErrorThresholdButtons();
+  syncGamePhaseButtons();
   const { filters, counts } = folderFilterCatalog();
   elements.folderModalList.innerHTML = filters.map((filter) => {
     const selected = state.folderFilters.includes(filter);
@@ -1804,6 +1917,9 @@ function installEvents() {
   elements.errorThresholdButtons.forEach((button) => {
     button.addEventListener("click", () => setErrorThreshold(button.dataset.errorThreshold));
   });
+  elements.gamePhaseButtons.forEach(button => {
+    button.addEventListener("click", () => toggleGamePhase(button.dataset.gamePhase));
+  });
   elements.folderModalList?.addEventListener("click", (event) => {
     const option = event.target.closest?.("[data-folder-filter]");
     if (!option) return;
@@ -1918,6 +2034,7 @@ async function start() {
   if (SORT_MODE_ORDER.includes(settings.sortMode)) state.sortMode = settings.sortMode;
   if (SORT_DIRECTION_ORDER.includes(settings.sortDirection)) state.sortDirection = settings.sortDirection;
   state.errorThreshold = normalizeErrorThreshold(settings.errorThreshold);
+  state.gamePhaseFilters = normalizeGamePhaseFilters(settings.gamePhaseFilters);
   if (Number(settings.filterModeVersion) >= 2) {
     state.filters.task = Boolean(settings.taskOnly ?? settings.challengeOnly ?? false);
     state.filters.unanswered = !state.filters.task && Boolean(settings.unansweredOnly ?? false);
@@ -1938,6 +2055,7 @@ async function start() {
   syncMatchTypeButtons();
   syncSortModeButtons();
   syncErrorThresholdButtons();
+  syncGamePhaseButtons();
   syncFilterButtons();
   installSmartphoneZoomGuard();
   installEvents();

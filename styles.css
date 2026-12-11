@@ -1705,3 +1705,14 @@ body.folder-modal-open { overflow: auto; }
 .sort-mode-button.is-active,
 .sort-mode-button.is-active:hover,
 .sort-mode-button.is-active:focus-visible { background: var(--active); }
+
+/* Keep all filters and folder rows reachable on short mobile viewports. */
+.folder-modal-panel {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.folder-modal-list {
+  flex: 0 0 auto;
+  overflow-y: visible;
+}
