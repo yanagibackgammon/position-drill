@@ -58,7 +58,7 @@ jobs:
         run: python scripts/build.py
 
       - name: Verify directory migration preserves study identities
-        if: github.event.before == '65f9456ded99f0bf65fbeb15a22f348554b34e22'
+        if: github.event.before == '65f9456ded99f0bf65fbeb15a22f348554b34e22' || github.event.before == '5e065ff28f703c28462ceead355b63bb52cf43f1'
         run: |
           baseline="$RUNNER_TEMP/drill-before-rename"
           git worktree add --detach "$baseline" 65f9456ded99f0bf65fbeb15a22f348554b34e22

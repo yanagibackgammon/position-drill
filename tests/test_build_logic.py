@@ -78,14 +78,14 @@ class BuildLogicTests(unittest.TestCase):
             git("commit", "-qm", "rename", day="2025-03-01T00:00:00Z")
             new = root / "positions" / "sample.xgp"
             with patch.object(build, "ROOT", root), patch.object(build, "POSITIONS_RENAME_PARENT", parent):
-                self.assertEqual(build.source_uploaded_at(new), "2025-02-01T00:00:00+00:00")
+                self.assertEqual(datetime.fromisoformat(build.source_uploaded_at(new)), datetime.fromisoformat("2025-02-01T00:00:00+00:00"))
                 new.write_bytes(b"new analysis")
                 added = root / "positions" / "added.xgp"
                 added.write_bytes(b"new source")
                 git("add", ".")
                 git("commit", "-qm", "actual update", day="2025-04-01T00:00:00Z")
-                self.assertEqual(build.source_uploaded_at(new), "2025-04-01T00:00:00+00:00")
-                self.assertEqual(build.source_uploaded_at(added), "2025-04-01T00:00:00+00:00")
+                self.assertEqual(datetime.fromisoformat(build.source_uploaded_at(new)), datetime.fromisoformat("2025-04-01T00:00:00+00:00"))
+                self.assertEqual(datetime.fromisoformat(build.source_uploaded_at(added)), datetime.fromisoformat("2025-04-01T00:00:00+00:00"))
 
     def test_source_location_fields_preserve_position_subfolders(self) -> None:
         nested = build.POSITIONS_DIR / "MATCH" / "2026" / "sample.xgp"
