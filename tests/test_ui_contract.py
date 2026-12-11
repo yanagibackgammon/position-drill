@@ -66,7 +66,7 @@ class UIContractTests(unittest.TestCase):
     def test_study_status_uses_three_buttons_and_english_headings(self):
         self.assertEqual(
             re.findall(r'<span class="sort-section-title">([^<]+)</span>', INDEX),
-            ["Sort", "Study Status", "Error", "Game Phase", "Folders"],
+            ["Sort", "Study Status", "Error", "Position Type", "Folders"],
         )
         buttons = re.findall(r'<button[^>]*class="sort-mode-button study-status-button"[^>]*data-filter="([^"]+)"', INDEX)
         self.assertEqual(buttons, ["task", "unanswered", "new"])

@@ -45,7 +45,7 @@ Cube-decision display convention:
 
 ### Order
 
-The Sort modal has five independently expandable sections: Sort, Study Status, Error, Game Phase and Folders. Study Status uses three equal-width buttons (Task, Unanswered, New) without individual position counts. All are collapsed whenever the menu opens; current selections are summarized in the section headings and are not cleared by collapsing.
+The Sort modal has five independently expandable sections: Sort, Study Status, Error, Position Type and Folders. Study Status uses three equal-width buttons (Task, Unanswered, New) without individual position counts. All are collapsed whenever the menu opens; current selections are summarized in the section headings and are not cleared by collapsing.
 
 The Sort modal offers exactly one active position order at a time.
 
@@ -84,7 +84,7 @@ Source folders under `imports/` are exposed as hierarchical Sort filters.
 
 Exactly one of `Error ≥ 20`, `Error ≥ 50` (default), or `Error ≥ 100` is selected. The original recorded equity loss (`errorLoss`) must be at least 0.020, 0.050, or 0.100 respectively. Saved standalone XGP positions (`classification: Position`) remain eligible because they have no recorded historical error. The selection is saved in browser settings and combined with the other filters using AND.
 
-### Game phase
+### Position Type
 
 The nine game-phase buttons (Opening, Race, Bear-off, Holding, Backgame, Prime, Blitz, Closeout, Late Contact) are independent tags on the original question board. No selection means all phases; multiple selections use OR, while other active filters use AND. Choices persist in browser settings. Both colours are evaluated symmetrically, independent of scores and cube value.
 
