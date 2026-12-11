@@ -1365,8 +1365,8 @@ run("Game phases classify both sides, preserve contact and reject invalid boards
   check("race",board([[8,15]],[[9,15]]),["race"],["bearoff","late-contact"]);
   check("bear-off",board([[6,14]],[[8,15]]),["race","bearoff"],["late-contact"]);
   check("late contact",board([[6,10]],[[21,2],[1,13]]),["bearoff","late-contact"],["race"]);
-  check("backgame",board([[23,2],[21,2],[12,11]],[[2,15]]),["backgame","bearoff"],["holding","race"]);
-  check("holding",board([[20,2],[12,13]],[[2,15]]),["holding"],["backgame","race"]);
+  check("backgame",board([[23,2],[21,2],[12,11]],[[5,2],[1,13]]),["backgame","bearoff"],["holding","race"]);
+  check("holding",board([[20,2],[12,13]],[[6,2],[1,13]]),["holding"],["backgame","race"]);
   check("prime",board([[4,2],[5,2],[6,2],[7,2],[12,7]],[[23,1],[8,14]]),["prime"],["race"]);
   check("prime without trapped checker",board([[4,2],[5,2],[6,2],[7,2],[12,7]],[[8,15]]),["race"],["prime"]);
   check("blitz",board([[1,2],[2,3],[3,3],[8,7]],[[8,14]],0,1),["blitz"],["closeout","race"]);
