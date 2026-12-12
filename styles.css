@@ -100,7 +100,8 @@ main { width: min(920px, calc(100% - 24px)); margin: 0 auto; padding: 16px 0 48p
   min-width: 0;
   min-height: 56px;
   display: grid;
-  grid-template-columns: minmax(86px, .72fr) minmax(128px, 1.08fr) minmax(150px, 1.28fr) minmax(72px, .62fr);
+  /* Decision / Match / matching count / fixed menu target. */
+  grid-template-columns: minmax(104px, 1.4fr) minmax(104px, 1.4fr) minmax(0, 1fr) 48px;
   align-items: stretch;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);

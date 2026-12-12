@@ -1,9 +1,5 @@
 /* v117 menu bar / sort modal */
 @media (max-width: 790px) {
-  .menu-bar {
-    grid-template-columns: minmax(66px, .72fr) minmax(78px, 1fr) minmax(104px, 1.28fr) minmax(54px, .58fr);
-  }
-
   .menu-bar-cell,
   .menu-position-count,
   .menu-selector { min-height: 54px; height: 54px; }
@@ -148,7 +144,6 @@ main { padding-top: 0; }
   .menu-bar {
     height: 53px;
     min-height: 53px;
-    grid-template-columns: minmax(58px, .72fr) minmax(72px, 1fr) minmax(112px, 1.45fr) minmax(50px, .58fr);
   }
 
   .menu-bar-cell,

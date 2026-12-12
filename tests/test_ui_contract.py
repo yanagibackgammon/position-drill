@@ -81,6 +81,12 @@ class UIContractTests(unittest.TestCase):
             self.assertNotIn(f'id="sort-{key}-count"', INDEX)
         self.assertIn('id="sort-all-count"', INDEX)
 
+    def test_header_menu_order_and_widths(self):
+        start=INDEX.index('<div class="menu-bar">')
+        end=INDEX.index('<section id="quiz-card"',start)
+        menu=INDEX[start:end]
+        self.assertEqual(sorted(("kind-selector-slot","match-selector-slot","position-count","sort-button"), key=lambda name:menu.index('id="'+name+'"')),["kind-selector-slot","match-selector-slot","position-count","sort-button"])
+
     def test_selector_captions_follow_the_values(self):
         self.assertEqual(re.findall(r'<span class="selector-caption" aria-hidden="true">([^<]+)</span>', INDEX),
                          ["Decision Type", "Match Type"])
