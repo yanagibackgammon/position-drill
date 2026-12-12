@@ -1,0 +1,13 @@
+{
+  "name": "position-drill-sync",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "deploy": "npm test && wrangler d1 migrations apply DB --remote && wrangler deploy"
+  },
+  "dependencies": {"jose": "6.3.0"},
+  "devDependencies": {"wrangler": "4.173.1"}
+}

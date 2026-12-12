@@ -1,0 +1,108 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { generateKeyPair, SignJWT } from "jose";
+import { verifyGoogleCredential,tokenHash } from "../src/auth.mjs";
+import { createHandler } from "../src/worker.mjs";
+
+const origin="https://yanagibackgammon.github.io";
+const audience="test.apps.googleusercontent.com";
+function fixture(){
+  const sql=new DatabaseSync(":memory:");
+  sql.exec(readFileSync(new URL("../migrations/0001_sync.sql",import.meta.url),"utf8"));
+  const DB={
+    prepare(query){return {bind(...args){return {
+      first:async()=>sql.prepare(query).get(...args)||null,
+      run:async()=>sql.prepare(query).run(...args),
+      execute:()=>({results:/^\s*SELECT/i.test(query)?sql.prepare(query).all(...args):(sql.prepare(query).run(...args),[])})
+    };}};},
+    async batch(stmts){sql.exec("BEGIN");try{const r=stmts.map(s=>s.execute());sql.exec("COMMIT");return r;}catch(e){sql.exec("ROLLBACK");throw e;}}
+  };
+  const env={DB,ALLOWED_ORIGIN:origin,GOOGLE_CLIENT_ID:audience};
+  const handler=createHandler(async token=>{if(!["alice","bob"].includes(token))throw Error("invalid");return token==="alice"?"111":"222";});
+  async function call(path,method="GET",body,token,requestOrigin=origin){
+    return handler.fetch(new Request("https://sync.example.test"+path,{method,headers:{
+      ...(requestOrigin?{Origin:requestOrigin}:{}),
+      ...(body!==undefined?{"Content-Type":"application/json"}:{}),
+      ...(token?{Authorization:"Bearer "+token}:{}),
+    },...(body!==undefined?{body:JSON.stringify(body)}:{})}),env);
+  }
+  const login=async who=>{const r=await call("/v1/session","POST",{credential:who});assert.equal(r.status,200);return r.json();};
+  const send=async(token,events=[],cursor=0)=>{const r=await call("/v1/sync","POST",{cursor,events},token);assert.equal(r.status,200);return r.json();};
+  return {sql,call,login,send};
+}
+const event=(overrides={})=>({id:crypto.randomUUID(),kind:"answer",positionKey:"xgid:checker:TEST",day:"2026-12-12",correct:1,wrong:0,...overrides});
+
+test("Google signature, audience, issuer, expiry and subject validation",async()=>{
+  const {publicKey,privateKey}=await generateKeyPair("RS256");
+  const sign=(overrides={})=>new SignJWT({sub:"123456",...overrides})
+    .setProtectedHeader({alg:"RS256"}).setIssuer("https://accounts.google.com")
+    .setAudience(audience).setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  assert.equal(await verifyGoogleCredential(await sign(),audience,publicKey),"123456");
+  await assert.rejects(verifyGoogleCredential(await sign(),"wrong",publicKey));
+  await assert.rejects(verifyGoogleCredential(await sign({sub:"bad"}),audience,publicKey));
+  await assert.rejects(verifyGoogleCredential(await sign({azp:"wrong"}),audience,publicKey));
+  const expired=await new SignJWT({sub:"123456"}).setProtectedHeader({alg:"RS256"}).setIssuer("accounts.google.com").setAudience(audience).setIssuedAt(Math.floor(Date.now()/1000)-3600).setExpirationTime(Math.floor(Date.now()/1000)-60).sign(privateKey);
+  await assert.rejects(verifyGoogleCredential(expired,audience,publicKey));
+  const wrongIssuer=await new SignJWT({sub:"123456"}).setProtectedHeader({alg:"RS256"}).setIssuer("https://example.com").setAudience(audience).setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  await assert.rejects(verifyGoogleCredential(wrongIssuer,audience,publicKey));
+});
+test("two devices share only their account; retries and incremental cursors",async()=>{
+  const {sql,login,send,call}=fixture();
+  const a=await login("alice"),a2=await login("alice"),b=await login("bob");
+  assert.equal(a.userId,a2.userId);assert.notEqual(a.userId,b.userId);
+  assert.equal(sql.prepare("SELECT token_hash FROM sessions WHERE token_hash=?").get(a.token),undefined);
+  assert.ok(sql.prepare("SELECT token_hash FROM sessions WHERE token_hash=?").get(await tokenHash(a.token)));
+  const one=event(),two=event({correct:0,wrong:1});
+  const first=await send(a.token,[one]);assert.equal(first.cursor,1);
+  assert.deepEqual(first.accepted,[one.id]);
+  assert.equal((await send(a.token,[one])).events.length,1);
+  const second=await send(a2.token,[two],1);assert.equal(second.cursor,2);
+  assert.equal(second.events[0].id,two.id);
+  assert.equal((await send(a.token,[],1)).events.length,1);
+  assert.equal((await send(b.token)).events.length,0);
+  assert.equal((await send(b.token,[one])).cursor,1);
+  const conflict=await call("/v1/sync","POST",{cursor:0,events:[event(),{...one,correct:0,wrong:1}]},a.token);
+  assert.equal(conflict.status,409);
+  assert.equal((await send(a.token)).events.length,2,"conflicting batch rolled back");
+  assert.equal((await call("/v1/session","DELETE",undefined,a.token)).status,204);
+  assert.equal((await call("/v1/sync","POST",{cursor:0,events:[]},a.token)).status,401);
+  assert.equal((await send(a2.token)).events.length,2,"other device remains signed in");
+  sql.close();
+});
+test("auth, origin, expired sessions, bounded input and legacy data",async()=>{
+  const {sql,call,login,send}=fixture();
+  assert.equal((await call("/health","GET",undefined,undefined,null)).status,200);
+  assert.equal((await call("/v1/session","POST",{credential:"alice"},undefined,"https://evil.test")).status,403);
+  const preflight=await call("/v1/sync","OPTIONS");assert.equal(preflight.status,204);
+  assert.equal(preflight.headers.get("Access-Control-Allow-Origin"),origin);
+  assert.equal((await call("/v1/session","POST",{credential:"bad"})).status,401);
+  const a=await login("alice");
+  assert.equal((await call("/v1/sync","POST",{cursor:0,events:[]})).status,401);
+  for(const invalid of [
+    {cursor:-1,events:[]},
+    {cursor:0,events:Array.from({length:33},()=>event())},
+    {cursor:0,events:[event({day:"2026-02-30"})]},
+    {cursor:0,events:[event({positionKey:"__proto__"})]},
+    {cursor:0,events:[event({correct:2})]},
+    {cursor:0,events:[event({positionKey:"x".repeat(100000)})]}
+  ])assert.ok([400,413].includes((await call("/v1/sync","POST",invalid,a.token)).status));
+  const legacy=event({kind:"legacy-progress",day:"",correct:20,wrong:10});
+  const daily=event({kind:"legacy-daily",positionKey:"",correct:2,wrong:3});
+  await send(a.token,[legacy,daily]);
+  assert.equal((await send(a.token,[legacy,daily])).events.length,2);
+  sql.prepare("UPDATE sessions SET expires_at=0").run();
+  assert.equal((await call("/v1/session","GET",undefined,a.token)).status,401);
+  sql.close();
+});
+test("pagination has no gaps and retries do not advance cursor",async()=>{
+  const {sql,login,send}=fixture();
+  const a=await login("alice");
+  for(let i=0;i<9;i++)await send(a.token,Array.from({length:32},()=>event()));
+  const p=await send(a.token);assert.equal(p.events.length,256);assert.equal(p.hasMore,true);assert.equal(p.cursor,256);
+  const q=await send(a.token,[],p.cursor);assert.equal(q.events.length,32);assert.equal(q.hasMore,false);assert.equal(q.cursor,288);
+  assert.deepEqual([...p.events,...q.events].map(e=>e.seq),Array.from({length:288},(_,i)=>i+1));
+  assert.equal((await send(a.token,[],q.cursor)).cursor,288);
+  sql.close();
+});

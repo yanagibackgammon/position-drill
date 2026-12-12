@@ -1,0 +1,19 @@
+{
+  "name": "position-drill-sync",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-12-12",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "ALLOWED_ORIGIN": "https://yanagibackgammon.github.io",
+    "GOOGLE_CLIENT_ID": "635924754526-l0iahaoju77cpmi35sid2k169hm7mh21.apps.googleusercontent.com"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "position-drill",
+      "database_id": "4a344271-f1ce-4b2c-a27a-f53f1289aa28",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
