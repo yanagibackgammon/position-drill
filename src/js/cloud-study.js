@@ -8,7 +8,7 @@ const CLOUD_POLL_MS = 60000;
 const CLOUD_FLUSH_MS = 5000;
 let cloudAccount = null, cloudSnapshot = null, cloudSwitching = false;
 let cloudTimer = null, cloudDueAt = 0, cloudBusy = null, cloudRetry = 0, cloudGooglePromise = null;
-let cloudPilot = false, cloudNotice = "";
+let cloudEnabled = false, cloudNotice = "";
 
 function cloudStoreKey(userId) { return "position-drill-cloud-records-v1:"+userId; }
 function blankCloudSnapshot() {
@@ -362,8 +362,8 @@ function cloudRender(){
   cloudRenderAvatar();
   const panel=document.getElementById("cloud-study");
   if(!panel)return;
-  panel.hidden=!cloudPilot;
-  if(!cloudPilot)return;
+  panel.hidden=!cloudEnabled;
+  if(!cloudEnabled)return;
   const signed=!!cloudAccount;
   const login=document.getElementById("cloud-google-button"),logout=document.getElementById("cloud-signout"),
     migrate=document.getElementById("cloud-import"),
@@ -380,7 +380,7 @@ function cloudRender(){
 }
 let cloudGoogleRendering=false;
 async function cloudShowGoogle(){
-  if(!cloudPilot||cloudSwitching||judging||cloudGoogleRendering||elements.folderModal.hidden||
+  if(!cloudEnabled||cloudSwitching||judging||cloudGoogleRendering||elements.folderModal.hidden||
      (cloudAccount&&!cloudAccount.needsLogin))return;
   const target=document.getElementById("cloud-google-button");
   if(!target||target.childElementCount)return;
@@ -413,9 +413,9 @@ async function cloudShowGoogle(){
 }
 async function initCloudStudy(){
   const restored=cloudLoadSession();
-  // Deliberate pilot opt-in; load GIS only when the account menu is opened.
-  cloudPilot=new URL(window.location.href).searchParams.get("sync")==="1"||!!restored;
-  if(!cloudPilot)return;
+  // Public rollout: preserve guest storage and existing sessions on every URL.
+  // Google Identity Services is still loaded only when the menu is opened.
+  cloudEnabled=true;
   document.getElementById("cloud-signout").addEventListener("click",cloudLogout);
   document.getElementById("cloud-import").addEventListener("click",cloudImportGuest);
   window.addEventListener("online",()=>cloudSchedule(0));

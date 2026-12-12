@@ -7,7 +7,7 @@ const sessions=new Map(),events=new Map();
 const picture="https://lh3.googleusercontent.com/mock-profile";
 const credential=who=>["eyJhbGciOiJSUzI1NiJ9",Buffer.from(JSON.stringify({sub:who==="alice"?"111":"222",picture:who==="alice"?picture:"https://example.invalid/not-google"})).toString("base64url"),"test"].join(".");
 let serial=0,offline=false;
-async function setup(browser,viewport={width:1280,height:900}){
+async function setup(browser,viewport={width:1280,height:900},legacyURL=false){
   const context=await browser.newContext({viewport,reducedMotion:"reduce"});
   let gisRequests=0;
   await context.route("https://accounts.google.com/gsi/client",route=>{
@@ -42,8 +42,8 @@ async function setup(browser,viewport={width:1280,height:900}){
   page.setDefaultTimeout(15000);
   page.on("pageerror",e=>errors.push(String(e)));
   page.on("dialog",d=>d.accept());
-  await page.goto(base+"?sync=1",{waitUntil:"domcontentloaded"});
-  await page.waitForFunction(()=>typeof cloudPilot!=="undefined"&&cloudPilot&&state.current&&!document.querySelector("#cloud-study").hidden);
+  await page.goto(base+(legacyURL?"?sync=1":""),{waitUntil:"domcontentloaded"});
+  await page.waitForFunction(()=>typeof cloudEnabled!=="undefined"&&cloudEnabled&&state.current&&!document.querySelector("#cloud-study").hidden);
   assert.equal(await page.locator("#cloud-study").isVisible(),false,"account controls are hidden when the menu is closed");
   assert.equal(await page.locator("#folder-modal .sort-modal-filters > :last-child").getAttribute("id"),"cloud-study");
   assert.equal(gisRequests,0,"no GIS request before menu opening");
@@ -71,8 +71,8 @@ const total=p=>p.evaluate(()=>{const {correct,wrong}=cachedTotalRecord();return 
 async function main(){
   const browser=await chromium.launch({headless:true});
   try{
-    console.log("Cloud test: opening two independent browser contexts");
-    const a=await setup(browser),b=await setup(browser,{width:320,height:720});
+    console.log("Cloud test: normal production URL and legacy test URL");
+    const a=await setup(browser),b=await setup(browser,{width:320,height:720},true);
     const p=a.page,q=b.page;
     await p.evaluate(()=>persistStudyAnswer(state.current,"correct"));
     assert.equal((await total(p)).correct,1);

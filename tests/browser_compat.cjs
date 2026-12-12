@@ -13,6 +13,8 @@ async function testEngine(name,engine) {
   try {
     const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:"reduce"});
     const page=await context.newPage();
+    await page.route("https://accounts.google.com/gsi/client",route=>route.fulfill({status:200,contentType:"application/javascript",
+      body:'window.google={accounts:{id:{initialize(){},renderButton(target){const b=document.createElement("button");b.textContent="Sign in with Google";target.appendChild(b);}}}};'}));
     page.on("pageerror",e=>errors.push(String(e)));
     await page.goto(base,{waitUntil:"domcontentloaded"});
     await ready(page);
@@ -31,6 +33,7 @@ async function testEngine(name,engine) {
     assert.equal(await page.evaluate(()=>cachedTotalRecord().correct),1);
     await page.locator("#sort-button").click();
     assert.equal(await page.locator("#sort-button").getAttribute("aria-expanded"),"true");
+    await page.getByRole("button",{name:"Sign in with Google",exact:true}).waitFor({state:"visible"});
     await page.keyboard.press("Escape");
     assert.equal(await page.locator("#sort-button").getAttribute("aria-expanded"),"false");
     for (const kind of ["double","take"]) {

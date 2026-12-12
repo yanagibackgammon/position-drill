@@ -45,7 +45,7 @@ async function bodyFocus(page) {
 async function recoveryTests(browser, observe) {
   const context = await browser.newContext({viewport:{width:1280,height:800},reducedMotion:"reduce"});
   const page = await context.newPage();
-  observe(page);
+  await observe(page);
   try {
     await page.goto(base,{waitUntil:"domcontentloaded"});
     await ready(page);
@@ -124,7 +124,7 @@ async function recoveryTests(browser, observe) {
   // navigation, exercises the retry button and stale asynchronous responses.
   const fresh = await browser.newContext({viewport:{width:1280,height:800},reducedMotion:"reduce"});
   const retry = await fresh.newPage();
-  observe(retry);
+  await observe(retry);
   try {
     const blocked = route => route.abort("failed");
     await retry.route("**/data/analysis/**",blocked);
@@ -189,21 +189,31 @@ async function main() {
   const browser = await chromium.launch({headless:true});
   const errors = [];
   const external = [];
-  const observe = page => {
+  const gisRequests = [];
+  const gisURL = "https://accounts.google.com/gsi/client";
+  const observe = async page => {
+    // This exact Google script is the only allowed external request in guest
+    // mode, and only after opening the menu. Never depend on Google's network
+    // or real credentials in the ordinary browser test.
+    await page.route(gisURL,route=>route.fulfill({status:200,contentType:"application/javascript",
+      body:'window.google={accounts:{id:{initialize(){},renderButton(target){const b=document.createElement("button");b.textContent="Sign in with Google";target.appendChild(b);}}}};'}));
     page.on("pageerror", error => errors.push(String(error)));
     page.on("request", request => {
-      if (!request.url().startsWith(base) && !request.url().startsWith("data:")) external.push(request.url());
+      const url=request.url();
+      if(url===gisURL){gisRequests.push(url);return;}
+      if (!url.startsWith(base) && !url.startsWith("data:")) external.push(url);
     });
   };
   try {
     const context = await browser.newContext({viewport:{width:1440,height:900}, reducedMotion:"reduce"});
     const page = await context.newPage();
-    observe(page);
+    await observe(page);
     let start = performance.now();
     await page.goto(base, {waitUntil:"domcontentloaded"});
     await ready(page);
     measured("cold", start);
     await verifyMenuCaptions(page);
+    assert.equal(gisRequests.length,0,"guest startup must not request GIS");
     assert.equal(await page.title(), "POSITION DRILL");
     assert.ok(await page.evaluate(() => state.positions.length > 0));
     // Verify the first real checker question and displayed candidate.
@@ -227,6 +237,8 @@ async function main() {
     // Sort menu and Escape.
     await page.locator("#sort-button").click();
     await page.waitForFunction(() => !document.querySelector("#folder-modal").hidden);
+    await page.getByRole("button",{name:"Sign in with Google",exact:true}).waitFor({state:"visible"});
+    assert.equal(gisRequests.length,1,"normal URL loads GIS only when opening the menu");
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.querySelector("#folder-modal").hidden);
     // Native keyboard activation and PIP toggle.
@@ -250,7 +262,7 @@ async function main() {
     assert.equal(await page.evaluate(() => cachedTotalRecord().correct), before + 1);
     // Concurrent transactions from two real tabs must both survive.
     const other = await context.newPage();
-    observe(other);
+    await observe(other);
     await other.goto(base, {waitUntil:"domcontentloaded"});
     await ready(other);
     const position = await page.evaluate(() => state.current);
@@ -398,7 +410,7 @@ async function main() {
     // Actual mobile viewport and touch-enabled browser context.
     const mobile = await browser.newContext({viewport:{width:390,height:844}, isMobile:true,hasTouch:true,deviceScaleFactor:2,reducedMotion:"reduce"});
     const mp = await mobile.newPage();
-    observe(mp);
+    await observe(mp);
     await mp.goto(base,{waitUntil:"domcontentloaded"});
     await ready(mp);
     await verifyMenuCaptions(mp);

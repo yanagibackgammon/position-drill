@@ -325,7 +325,7 @@ function openFolderModal() {
   elements.folderModal.hidden = false;
   document.body.classList.add("folder-modal-open");
   setFolderModalOpenState(true);
-  if(cloudPilot)void cloudShowGoogle();
+  if(cloudEnabled)void cloudShowGoogle();
   window.setTimeout(() => {
     if (!elements.folderModal.hidden) elements.sortSections[0]?.querySelector("summary")?.focus?.({ preventScroll: true });
   }, 0);
