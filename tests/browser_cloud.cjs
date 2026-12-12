@@ -86,10 +86,10 @@ async function verifyAccountActions(page) {
       order:migrate.nextElementSibling===erase && mr.right<=dr.left && Math.abs(mr.top+mr.height/2-dr.top-dr.height/2)<1,
       centered:[signout,group].every(center),
       fits:mr.left>=gr.left-1&&dr.right<=gr.right+1,
-      signoutSize:Math.abs(sr.width-240)<1&&Math.abs(sr.height-40)<1,
-      pill:getComputedStyle(signout).borderRadius==="20px"};
+      signoutSize:Math.abs(sr.width-240)<1&&Math.abs(sr.height-Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--check-button-height")))<1,
+      matchingRadius:getComputedStyle(signout).borderRadius===getComputedStyle(document.querySelector("#answer-button")).borderRadius};
   });
-  assert.deepEqual(layout,{singleButton:true,sameStyle:true,underlined:true,order:true,centered:true,fits:true,signoutSize:true,pill:true});
+  assert.deepEqual(layout,{singleButton:true,sameStyle:true,underlined:true,order:true,centered:true,fits:true,signoutSize:true,matchingRadius:true});
 }
 async function accountMenu(page) {
   if (!(await page.locator("#folder-modal").isVisible())) await page.locator("#sort-button").click();
@@ -122,7 +122,7 @@ async function main(){
     console.log("Cloud test: guest isolation and first sign-in");
     await accountMenu(p);
     await p.getByRole("button",{name:"Sign in with Google",exact:true}).waitFor({state:"visible"});
-    assert.deepEqual(await p.evaluate(()=>window.mockGISButtonOptions),{theme:"filled_black",size:"large",text:"signin_with",shape:"pill",width:240,logo_alignment:"left"});
+    assert.deepEqual(await p.evaluate(()=>window.mockGISButtonOptions),{theme:"filled_black",size:"large",text:"signin_with",shape:"rectangular",width:240,logo_alignment:"left"});
     assert.equal(await p.locator("#cloud-study > :last-child").textContent(),"Privacy Policy & Terms of Use");
     assert.equal(await p.locator("#history-export, #history-restore, #history-backup-file").count(),0);
     const policy=await p.request.get(base+"privacy.html");assert.equal(policy.status(),200);

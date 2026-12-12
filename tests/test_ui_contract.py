@@ -124,7 +124,9 @@ class UIContractTests(unittest.TestCase):
         self.assertRegex(INDEX, r'class="cloud-history-actions"[^>]*>\s*<button id="cloud-import" class="cloud-text-action"[^>]*>Import device history</button>\s*<button id="cloud-delete" class="cloud-text-action"[^>]*>Delete cloud history</button>\s*</div>')
         self.assertRegex(STYLES, r'\.cloud-history-actions\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)')
         self.assertRegex(STYLES, r'\.cloud-study-buttons\s*\{[^}]*width: 240px')
-        self.assertRegex(STYLES, r'\.cloud-study-controls button\s*\{[^}]*height: 40px[^}]*border-radius: 20px')
+        self.assertRegex(STYLES, r'\.cloud-study-controls button\s*\{[^}]*height: var\(--check-button-height\)[^}]*border-radius: var\(--check-button-radius\)')
+        self.assertRegex(STYLES, r'\.primary-button\s*\{[^}]*border-radius: var\(--check-button-radius\)')
+        self.assertRegex(STYLES, r'\.answer-button\s*\{[^}]*min-height: var\(--check-button-height\)')
         self.assertRegex(INDEX, r'class="cloud-study-buttons"[^>]*>\s*<button id="cloud-signout"[^>]*>Sign out</button>\s*</div>')
 
     def test_review_and_position_type_wording(self):

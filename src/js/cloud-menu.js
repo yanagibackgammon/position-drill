@@ -68,7 +68,7 @@ async function cloudShowGoogle(){
     window.google.accounts.id.initialize({client_id:CLOUD_GOOGLE_CLIENT,nonce,callback:r=>void cloudSignIn(r.credential,nonce),
       auto_select:false,ux_mode:"popup"});
     target.replaceChildren();
-    window.google.accounts.id.renderButton(target,{theme:"filled_black",size:"large",text:"signin_with",shape:"pill",width:240,logo_alignment:"left"});
+    window.google.accounts.id.renderButton(target,{theme:"filled_black",size:"large",text:"signin_with",shape:"rectangular",width:240,logo_alignment:"left"});
     if(cloudNotice==="Google sign-in could not load. Reopen the menu to retry.")cloudNotice="";
     cloudRender();
   }catch{
