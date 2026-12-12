@@ -1,5 +1,7 @@
 // Application startup and lifecycle
 async function start() {
+  // Never let a restored account's first answer land in guest history.
+  if(cloudLoadSession())cloudSwitching=true;
   // Start the network request alongside browser storage reads.
   const initialData = fetchPositionsPayload().then(
     payload => ({ payload }), error => ({ error }),

@@ -40,3 +40,7 @@ console.log("ok - account snapshots, pending retries, duplicate pages, canonical
 assert.equal(run('cloudSnapshotForAccount(null,{generation:"legacy"}).generation'),"legacy");
 assert.throws(()=>run('cloudSnapshotForAccount({...blankCloudSnapshot("deleted")},{generation:"legacy"})'));
 assert.throws(()=>run('cloudSnapshotForAccount({...blankCloudSnapshot("new")},{generation:"old"})'));
+
+assert.equal(run("s.anchor===older.id"),true);
+assert.match(run("cloudNewNonce()"),/^[0-9a-f]{64}$/);
+assert.notEqual(run("cloudNewNonce()"),run("cloudNewNonce()"));

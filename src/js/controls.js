@@ -334,6 +334,7 @@ function openFolderModal() {
 function closeFolderModal() {
   if (!elements.folderModal || elements.folderModal.hidden) return;
   elements.folderModal.hidden = true;
+  cloudCancelDelete();
   document.body.classList.remove("folder-modal-open");
   setFolderModalOpenState(false);
   elements.sortButton?.focus?.({ preventScroll: true });

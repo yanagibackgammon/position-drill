@@ -128,7 +128,7 @@ async function sync(req,env) {
   const rows=result.at(-1).results||[];
   const page=rows.slice(0,PAGE_SIZE);
   return {accepted:events.map(e=>e.id),events:page,
-    cursor:page.at(-1)?.seq??cursor,hasMore:rows.length>PAGE_SIZE};
+    cursor:page.at(-1)?.seq??cursor,previousAnchor:prior??null,hasMore:rows.length>PAGE_SIZE};
 }
 
 // Injection is available only to local automated tests; production uses

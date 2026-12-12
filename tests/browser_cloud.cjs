@@ -12,7 +12,7 @@ async function setup(browser,viewport={width:1280,height:900},legacyURL=false){
   let gisRequests=0;
   await context.route("https://accounts.google.com/gsi/client",route=>{
     gisRequests++;
-    return route.fulfill({status:200,contentType:"application/javascript",body:`window.google={accounts:{id:{initialize(o){window.mockGISCallback=o.callback;},renderButton(target){const b=document.createElement("button");b.type="button";b.textContent="Sign in with Google";b.addEventListener("click",()=>window.mockGISCallback({credential:window.mockGISCredential}));target.appendChild(b);}}}};`});
+    return route.fulfill({status:200,contentType:"application/javascript",body:`window.google={accounts:{id:{initialize(o){window.mockGISCallback=o.callback;window.mockGISNonce=o.nonce;},renderButton(target){const b=document.createElement("button");b.type="button";b.textContent="Sign in with Google";b.addEventListener("click",()=>window.mockGISCallback({credential:window.mockGISCredential}));target.appendChild(b);}}}};`});
   });
   await context.route(picture,route=>route.fulfill({status:200,contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="blue"/></svg>'}));
   await context.route(api+"/**",async route=>{
@@ -24,9 +24,10 @@ async function setup(browser,viewport={width:1280,height:900},legacyURL=false){
     if(path==="/v1/session"&&method==="POST"){
       const userId=JSON.parse(Buffer.from(r.postDataJSON().credential.split(".")[1],"base64url").toString()).sub;
       const token=(++serial).toString(16).padStart(64,"0"),expiresAt=Math.floor(Date.now()/1000)+86400;
+      const nonceVerified=typeof r.postDataJSON().nonce==="string"&&/^[0-9a-f]{64}$/.test(r.postDataJSON().nonce);
       if(!generations.has(userId))generations.set(userId,require("node:crypto").randomUUID());
       const generation=generations.get(userId);
-      sessions.set(token,{userId,expiresAt,generation});return finish(200,{userId,token,expiresAt,generation});
+      sessions.set(token,{userId,expiresAt,generation,nonceVerified});return finish(200,{userId,token,expiresAt,generation,nonceVerified});
     }
     const token=(r.headers().authorization||"").slice(7),session=sessions.get(token);
     if(!session)return finish(401,{error:"session_expired"});
@@ -35,16 +36,19 @@ async function setup(browser,viewport={width:1280,height:900},legacyURL=false){
       return finish(200,session);
     }
     if(path==="/v1/account"&&method==="DELETE"){
+      if(!session.nonceVerified)return finish(428,{error:"reauthentication_required"});
       events.delete(session.userId);generations.delete(session.userId);
       for(const [key,value] of sessions)if(value.userId===session.userId)sessions.delete(key);
       return finish(204,null);
     }
     const body=r.postDataJSON(),list=events.get(session.userId)||[];
     if(body.generation!==session.generation)return finish(409,{error:"account_generation_changed"});
+    if(body.cursor>list.length||(body.anchor&&list[body.cursor-1]?.id!==body.anchor))return finish(409,{error:"cursor_diverged"});
+    const previousAnchor=list[body.cursor-1]?.id??null;
     for(const e of body.events)if(!list.some(old=>old.id===e.id))list.push({...e,seq:list.length+1});
     events.set(session.userId,list);
     const page=list.filter(e=>e.seq>body.cursor).slice(0,256);
-    return finish(200,{accepted:body.events.map(e=>e.id),events:page,cursor:page.at(-1)?.seq??body.cursor,hasMore:list.length>(page.at(-1)?.seq??body.cursor)});
+    return finish(200,{accepted:body.events.map(e=>e.id),events:page,cursor:page.at(-1)?.seq??body.cursor,previousAnchor,hasMore:list.length>(page.at(-1)?.seq??body.cursor)});
   });
   const page=await context.newPage(),errors=[];
   page.setDefaultTimeout(15000);
@@ -175,6 +179,14 @@ async function main(){
     assert.deepEqual(await total(p),{correct:2,wrong:1});
     console.log("Cloud test: deletion, session revocation and safe reauthentication");
     await p.locator("#cloud-delete").click();
+    await p.waitForFunction(()=>!!cloudDeleteIntent);
+    assert.equal(events.get("111").length>0,true,"typing DELETE alone must not erase");
+    await p.getByRole("button",{name:"Cancel deletion",exact:true}).click();
+    assert.equal(await p.evaluate(()=>cloudDeleteIntent),null);
+    await p.locator("#cloud-delete").click();
+    await p.getByRole("button",{name:"Sign in with Google",exact:true}).waitFor({state:"visible"});
+    await p.evaluate(token=>{window.mockGISCredential=token;},credential("alice"));
+    await p.getByRole("button",{name:"Sign in with Google",exact:true}).click();
     await p.waitForFunction(()=>!cloudAccount&&!cloudSwitching);
     assert.deepEqual(await total(p),{correct:1,wrong:0},"guest data survives erasure");
     await sync(q);

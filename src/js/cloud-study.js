@@ -8,11 +8,18 @@ const CLOUD_POLL_MS = 60000;
 const CLOUD_FLUSH_MS = 5000;
 let cloudAccount = null, cloudSnapshot = null, cloudSwitching = false;
 let cloudTimer = null, cloudDueAt = 0, cloudBusy = null, cloudRetry = 0, cloudGooglePromise = null;
-let cloudEnabled = false, cloudNotice = "", cloudRetryAfter = 0;
+let cloudEnabled = false, cloudNotice = "", cloudRetryAfter = 0, cloudDeleteIntent = null;
+function cloudNewNonce(){return Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,"0")).join("");}
+function cloudCancelDelete(){
+  if(!cloudDeleteIntent)return;
+  cloudDeleteIntent=null;cloudNotice="";
+  document.getElementById("cloud-google-button")?.replaceChildren();
+  cloudRender();
+}
 
 function cloudStoreKey(userId) { return "position-drill-cloud-records-v1:"+userId; }
 function blankCloudSnapshot(generation="legacy") {
-  return {format:1, generation, revision:0, cursor:0, base:{}, answers:{}, baseDaily:{}, answersDaily:{}, pending:[]};
+  return {format:1, generation, revision:0, cursor:0, anchor:null, base:{}, answers:{}, baseDaily:{}, answersDaily:{}, pending:[]};
 }
 function cloudGeneration(account){return account?.generation||"legacy";}
 function cloudSnapshotForAccount(raw,account){
@@ -94,6 +101,8 @@ function cloudApplyPage(snapshot,page,requestCursor,submitted){
   if(!cloudMap(page)||!Array.isArray(page.events)||page.events.length>256||
     !Array.isArray(page.accepted)||page.accepted.length!==submitted.length||
     !submitted.every(e=>page.accepted.includes(e.id))||typeof page.hasMore!=="boolean")throw Error("Invalid sync response");
+  if(snapshot.cursor===requestCursor&&snapshot.anchor&&page.previousAnchor!=null&&snapshot.anchor!==page.previousAnchor)throw Error("Cursor anchor mismatch");
+  if(snapshot.cursor===requestCursor&&!snapshot.anchor&&page.previousAnchor) snapshot.anchor=page.previousAnchor;
   let expected=requestCursor;
   for(const e of page.events){
     if(!cloudValidEvent(e)||e.seq!==++expected)throw Error("Invalid event sequence");
@@ -106,7 +115,7 @@ function cloudApplyPage(snapshot,page,requestCursor,submitted){
     if(e.seq>snapshot.cursor){
       if(e.seq!==snapshot.cursor+1)throw Error("Missing event");
       cloudApplyEvent(snapshot,e);
-      snapshot.cursor=e.seq;
+      snapshot.cursor=e.seq;snapshot.anchor=e.id;
     }
     seen.add(e.id);
   }
@@ -242,7 +251,7 @@ async function cloudRequest(path,{method="GET",body,account}={}){
   }finally{window.clearTimeout(timer);}
 }
 function cloudSchedule(delay=CLOUD_POLL_MS){
-  if(!cloudAccount||cloudAccount.needsLogin)return;
+  if(!cloudAccount||cloudAccount.needsLogin||cloudAccount.syncPaused)return;
   // Idle background tabs do not poll. Keep flushing durable unsent work.
   if(document.hidden&&!cloudSnapshot?.pending.length)return;
   const due=Math.max(Date.now()+delay,cloudRetryAfter);
@@ -254,7 +263,7 @@ function cloudSchedule(delay=CLOUD_POLL_MS){
 }
 async function cloudSync(){
   const account=cloudAccount;
-  if(!account||account.needsLogin)return;
+  if(!account||account.needsLogin||account.syncPaused)return;
   if(document.hidden&&!cloudSnapshot?.pending.length)return;
   if(cloudSwitching||cloudBusy){cloudSchedule(1000);return;}
   if(cloudRetryAfter>Date.now()){cloudSchedule(0);return;}
@@ -279,11 +288,11 @@ async function cloudSync(){
       if(cloudAccount!==account||cloudSwitching)return;
       const before=await cloudRead(account);
       const submitted=before.pending.slice(0,CLOUD_BATCH);
-      const page=await cloudRequest("/v1/sync",{method:"POST",account,body:{cursor:before.cursor,events:submitted,generation:cloudGeneration(account)}});
+      const page=await cloudRequest("/v1/sync",{method:"POST",account,body:{cursor:before.cursor,anchor:before.anchor||null,events:submitted,generation:cloudGeneration(account)}});
       // A read-only poll with no new events should not rewrite IndexedDB,
       // invalidate caches or notify every other tab.
       let next;
-      if(!submitted.length&&Array.isArray(page.events)&&!page.events.length){
+      if(!submitted.length&&Array.isArray(page.events)&&!page.events.length&&(!page.previousAnchor||before.anchor)){
         cloudApplyPage(before,page,before.cursor,submitted);
         next=before;
       }else next=await cloudMutate(account,s=>cloudApplyPage(s,page,before.cursor,submitted));
@@ -297,7 +306,10 @@ async function cloudSync(){
     delay=more?500:CLOUD_POLL_MS;
   }catch(error){
     if(cloudAccount!==account)return;
-    if(error.status===401||error.code==="account_generation_changed"){
+    if(error.code==="cursor_diverged"){
+      cloudNotice="Cloud history differs from this device. Export a backup before contacting support. Automatic sync paused.";
+      account.syncPaused=true;
+    }else if(error.status===401||error.code==="account_generation_changed"){
       account.needsLogin=true;
       cloudNotice="Session expired — sign in again to sync. Local answers are retained.";
     }else{
@@ -319,11 +331,13 @@ async function cloudActivate(account){
   cloudPublish(account,snapshot);
   resetCurrentSelection();renderCurrent();
 }
-async function cloudSignIn(credential){
+async function cloudSignIn(credential,nonce){
   if(cloudSwitching||judging||typeof credential!=="string")return;
+  const previous=cloudAccount,intent=cloudDeleteIntent;
+  let eraseAfterLogin=false;
   cloudSwitching=true;cloudNotice="Signing in…";cloudRender();
   try{
-    const result=await cloudRequest("/v1/session",{method:"POST",body:{credential}});
+    const result=await cloudRequest("/v1/session",{method:"POST",body:{credential,...(nonce?{nonce}:{})}});
     if(!cloudSessionShape(result))throw Error("Invalid session response");
     // A reauthentication must not silently move this account's local answers.
     if(cloudAccount&&cloudAccount.userId!==result.userId){
@@ -332,17 +346,24 @@ async function cloudSignIn(credential){
     }
     const picture=cloudCredentialPicture(credential,result.userId)||cloudSafePicture(cloudAccount?.picture);
     await cloudActivate({...result,picture,verified:true,needsLogin:false});
-    document.getElementById("cloud-google-button")?.replaceChildren();
-  }catch{
-    cloudNotice="Sign-in failed. Check your connection and Google account, then try again.";
+    if(previous&&previous.token!==result.token)try{await cloudRequest("/v1/session",{method:"DELETE",account:previous});}catch{}
+    eraseAfterLogin=!!(intent&&cloudDeleteIntent===intent&&intent.until>Date.now()&&result.nonceVerified===true&&
+      result.userId===intent.userId&&cloudGeneration(result)===intent.generation);
+    if(intent&&!eraseAfterLogin)cloudNotice="Deletion canceled. The account or authentication version changed.";
+  }catch(error){
+    cloudNotice=error.status===426?"Reload this page to sign in.":"Sign-in failed. Check your connection and Google account, then try again.";
   }finally{
+    cloudDeleteIntent=null;
+    document.getElementById("cloud-google-button")?.replaceChildren();
     cloudSwitching=false;cloudRender();
-    if(cloudAccount)cloudSchedule(0);
+    if(eraseAfterLogin)await cloudExecuteDelete();
+    else if(cloudAccount)cloudSchedule(0);
   }
 }
 async function cloudLogout(){
   if(!cloudAccount||cloudSwitching||judging)return;
   const account=cloudAccount;
+  cloudDeleteIntent=null;
   if(cloudSnapshot?.pending.length&&!window.confirm("Unsynced answers will remain on this browser. Sign in to the same Google account later to sync them. Sign out?"))return;
   cloudSwitching=true;cloudRender();
   if(cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
@@ -363,6 +384,14 @@ async function cloudDeleteHistory(){
   const account=cloudAccount;
   if(!account||!account.generation||account.needsLogin||cloudSwitching||judging)return;
   if(window.prompt("Permanently delete all cloud study history for this Google account, including unsynced answers on this browser? This signs out all devices. Device-only history is unchanged. Type DELETE to confirm.")!=="DELETE")return;
+  cloudDeleteIntent={userId:account.userId,generation:cloudGeneration(account),until:Date.now()+300000};
+  cloudNotice="Sign in with the same Google account to confirm deletion.";
+  document.getElementById("cloud-google-button")?.replaceChildren();
+  cloudRender();
+}
+async function cloudExecuteDelete(){
+  const account=cloudAccount;
+  if(!account||account.nonceVerified!==true||cloudSwitching)return;
   cloudSwitching=true;cloudRender();
   if(cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
   try{
@@ -460,13 +489,14 @@ function cloudRender(){
   const login=document.getElementById("cloud-google-button"),logout=document.getElementById("cloud-signout"),
     migrate=document.getElementById("cloud-import"),
     status=document.getElementById("cloud-status"),erase=document.getElementById("cloud-delete");
-  login.hidden=(signed&&!cloudAccount.needsLogin)||cloudSwitching;
+  login.hidden=(signed&&!cloudAccount.needsLogin&&!cloudDeleteIntent)||cloudSwitching;
+  document.getElementById("cloud-cancel-delete").hidden=!cloudDeleteIntent||cloudSwitching;
   panel.querySelector(".cloud-study-controls").hidden=!signed;
   logout.hidden=migrate.hidden=!signed;
   logout.disabled=cloudSwitching;
   migrate.disabled=cloudSwitching||!!cloudAccount?.needsLogin;
   erase.hidden=!signed||!cloudAccount.generation;
-  erase.disabled=cloudSwitching||!!cloudAccount?.needsLogin;
+  erase.disabled=cloudSwitching||!!cloudAccount?.needsLogin||!!cloudDeleteIntent;
   const pending=signed?(cloudSnapshot?.pending.length||0):0;
   const notice=CLOUD_QUIET_NOTICES.has(cloudNotice)?"":cloudNotice;
   status.textContent=[notice,pending?pending+" pending":""].filter(Boolean).join(" · ");
@@ -476,7 +506,7 @@ function cloudRender(){
 let cloudGoogleRendering=false;
 async function cloudShowGoogle(){
   if(!cloudEnabled||cloudSwitching||judging||cloudGoogleRendering||elements.folderModal.hidden||
-     (cloudAccount&&!cloudAccount.needsLogin))return;
+     (cloudAccount&&!cloudAccount.needsLogin&&!cloudDeleteIntent))return;
   const target=document.getElementById("cloud-google-button");
   if(!target||target.childElementCount)return;
   cloudGoogleRendering=true;
@@ -493,8 +523,9 @@ async function cloudShowGoogle(){
     }
     await cloudGooglePromise;
     if(!window.google?.accounts?.id){cloudGooglePromise=null;throw Error("Google login unavailable");}
-    if(cloudSwitching||elements.folderModal.hidden||(cloudAccount&&!cloudAccount.needsLogin))return;
-    window.google.accounts.id.initialize({client_id:CLOUD_GOOGLE_CLIENT,callback:r=>void cloudSignIn(r.credential),
+    if(cloudSwitching||elements.folderModal.hidden||(cloudAccount&&!cloudAccount.needsLogin&&!cloudDeleteIntent))return;
+    const nonce=cloudNewNonce();
+    window.google.accounts.id.initialize({client_id:CLOUD_GOOGLE_CLIENT,nonce,callback:r=>void cloudSignIn(r.credential,nonce),
       auto_select:false,ux_mode:"popup"});
     target.replaceChildren();
     window.google.accounts.id.renderButton(target,{theme:"filled_black",size:"large",text:"signin_with",shape:"rectangular"});
@@ -514,6 +545,7 @@ async function initCloudStudy(){
   document.getElementById("cloud-signout").addEventListener("click",cloudLogout);
   document.getElementById("cloud-import").addEventListener("click",cloudImportGuest);
   document.getElementById("cloud-delete").addEventListener("click",cloudDeleteHistory);
+  document.getElementById("cloud-cancel-delete").addEventListener("click",cloudCancelDelete);
   window.addEventListener("online",()=>cloudSchedule(0));
   window.addEventListener("storage",e=>{if(e.key===CLOUD_CHANGE_KEY)void cloudRefreshLocal();});
   document.addEventListener("visibilitychange",()=>{
