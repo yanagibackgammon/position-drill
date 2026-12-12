@@ -31,6 +31,7 @@ function cloudRender(){
   login.hidden=(signed&&!cloudAccount.needsLogin&&!cloudDeleteIntent)||cloudSwitching;
   document.getElementById("cloud-cancel-delete").hidden=!cloudDeleteIntent||cloudSwitching;
   panel.querySelector(".cloud-study-controls").hidden=!signed;
+  panel.querySelector(".cloud-history-actions").hidden=!signed;
   logout.hidden=migrate.hidden=!signed;
   logout.disabled=cloudSwitching;
   migrate.disabled=cloudSwitching||!!cloudAccount?.needsLogin||!!cloudAccount?.syncPaused;
@@ -67,7 +68,7 @@ async function cloudShowGoogle(){
     window.google.accounts.id.initialize({client_id:CLOUD_GOOGLE_CLIENT,nonce,callback:r=>void cloudSignIn(r.credential,nonce),
       auto_select:false,ux_mode:"popup"});
     target.replaceChildren();
-    window.google.accounts.id.renderButton(target,{theme:"filled_black",size:"large",text:"signin_with",shape:"rectangular"});
+    window.google.accounts.id.renderButton(target,{theme:"filled_black",size:"large",text:"signin_with",shape:"pill",width:240,logo_alignment:"left"});
     if(cloudNotice==="Google sign-in could not load. Reopen the menu to retry.")cloudNotice="";
     cloudRender();
   }catch{

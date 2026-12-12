@@ -121,7 +121,10 @@ class UIContractTests(unittest.TestCase):
         self.assertIn('http-equiv="Content-Security-Policy"',INDEX)
         for key in ("import", "signout", "google-button", "status", "delete", "cancel-delete"):
             self.assertEqual(INDEX.count(f'id="cloud-{key}"'), 1)
-        self.assertRegex(INDEX, r'<button id="cloud-import" class="cloud-text-action"[^>]*>Import device history</button>\s*<button id="cloud-delete" class="cloud-text-action"[^>]*>Delete cloud history</button>')
+        self.assertRegex(INDEX, r'class="cloud-history-actions"[^>]*>\s*<button id="cloud-import" class="cloud-text-action"[^>]*>Import device history</button>\s*<button id="cloud-delete" class="cloud-text-action"[^>]*>Delete cloud history</button>\s*</div>')
+        self.assertRegex(STYLES, r'\.cloud-history-actions\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)')
+        self.assertRegex(STYLES, r'\.cloud-study-buttons\s*\{[^}]*width: 240px')
+        self.assertRegex(STYLES, r'\.cloud-study-controls button\s*\{[^}]*height: 40px[^}]*border-radius: 20px')
         self.assertRegex(INDEX, r'class="cloud-study-buttons"[^>]*>\s*<button id="cloud-signout"[^>]*>Sign out</button>\s*</div>')
 
     def test_review_and_position_type_wording(self):

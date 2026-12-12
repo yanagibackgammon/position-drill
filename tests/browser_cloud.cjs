@@ -12,7 +12,7 @@ async function setup(browser,viewport={width:1280,height:900},legacyURL=false){
   let gisRequests=0;
   await context.route("https://accounts.google.com/gsi/client",route=>{
     gisRequests++;
-    return route.fulfill({status:200,contentType:"application/javascript",body:`window.google={accounts:{id:{initialize(o){window.mockGISCallback=o.callback;window.mockGISNonce=o.nonce;},renderButton(target){const b=document.createElement("button");b.type="button";b.textContent="Sign in with Google";b.addEventListener("click",()=>window.mockGISCallback({credential:window.mockGISCredential}));target.appendChild(b);}}}};`});
+    return route.fulfill({status:200,contentType:"application/javascript",body:`window.google={accounts:{id:{initialize(o){window.mockGISCallback=o.callback;window.mockGISNonce=o.nonce;},renderButton(target,options){window.mockGISButtonOptions=options;const b=document.createElement("button");b.type="button";b.textContent="Sign in with Google";b.addEventListener("click",()=>window.mockGISCallback({credential:window.mockGISCredential}));target.appendChild(b);}}}};`});
   });
   await context.route(picture,route=>route.fulfill({status:200,contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="blue"/></svg>'}));
   await context.route(api+"/**",async route=>{
@@ -78,13 +78,18 @@ async function verifyAccountActions(page) {
     const erase=document.querySelector("#cloud-delete");
     const center=el=>{const r=el.getBoundingClientRect();return Math.abs(r.left+r.width/2-panel.left-panel.width/2)<1;};
     const m=getComputedStyle(migrate),d=getComputedStyle(erase);
+    const mr=migrate.getBoundingClientRect(),dr=erase.getBoundingClientRect(),sr=signout.getBoundingClientRect();
+    const group=migrate.parentElement,gr=group.getBoundingClientRect();
     return {singleButton:document.querySelectorAll(".cloud-study-buttons button").length===1,
       sameStyle:["fontSize","color","textDecorationLine","backgroundColor","borderTopWidth","paddingTop","marginTop"].every(k=>m[k]===d[k]),
       underlined:m.textDecorationLine.includes("underline"),
-      order:migrate.nextElementSibling===erase && migrate.getBoundingClientRect().bottom<=erase.getBoundingClientRect().top,
-      centered:[signout,migrate,erase].every(center)};
+      order:migrate.nextElementSibling===erase && mr.right<=dr.left && Math.abs(mr.top+mr.height/2-dr.top-dr.height/2)<1,
+      centered:[signout,group].every(center),
+      fits:mr.left>=gr.left-1&&dr.right<=gr.right+1,
+      signoutSize:Math.abs(sr.width-240)<1&&Math.abs(sr.height-40)<1,
+      pill:getComputedStyle(signout).borderRadius==="20px"};
   });
-  assert.deepEqual(layout,{singleButton:true,sameStyle:true,underlined:true,order:true,centered:true});
+  assert.deepEqual(layout,{singleButton:true,sameStyle:true,underlined:true,order:true,centered:true,fits:true,signoutSize:true,pill:true});
 }
 async function accountMenu(page) {
   if (!(await page.locator("#folder-modal").isVisible())) await page.locator("#sort-button").click();
@@ -117,6 +122,7 @@ async function main(){
     console.log("Cloud test: guest isolation and first sign-in");
     await accountMenu(p);
     await p.getByRole("button",{name:"Sign in with Google",exact:true}).waitFor({state:"visible"});
+    assert.deepEqual(await p.evaluate(()=>window.mockGISButtonOptions),{theme:"filled_black",size:"large",text:"signin_with",shape:"pill",width:240,logo_alignment:"left"});
     assert.equal(await p.locator("#cloud-study > :last-child").textContent(),"Privacy Policy & Terms of Use");
     assert.equal(await p.locator("#history-export, #history-restore, #history-backup-file").count(),0);
     const policy=await p.request.get(base+"privacy.html");assert.equal(policy.status(),200);
