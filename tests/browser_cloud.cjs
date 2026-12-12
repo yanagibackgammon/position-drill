@@ -70,6 +70,22 @@ async function assertCenteredAccountIcon(page, selector) {
   },selector);
   assert.ok(offset.width>0 && offset.x<1,"account icon must be centered: "+JSON.stringify(offset));
 }
+async function verifyAccountActions(page) {
+  const layout=await page.evaluate(()=>{
+    const panel=document.querySelector(".cloud-study").getBoundingClientRect();
+    const signout=document.querySelector("#cloud-signout");
+    const migrate=document.querySelector("#cloud-import");
+    const erase=document.querySelector("#cloud-delete");
+    const center=el=>{const r=el.getBoundingClientRect();return Math.abs(r.left+r.width/2-panel.left-panel.width/2)<1;};
+    const m=getComputedStyle(migrate),d=getComputedStyle(erase);
+    return {singleButton:document.querySelectorAll(".cloud-study-buttons button").length===1,
+      sameStyle:["fontSize","color","textDecorationLine","backgroundColor","borderTopWidth","paddingTop","marginTop"].every(k=>m[k]===d[k]),
+      underlined:m.textDecorationLine.includes("underline"),
+      order:migrate.nextElementSibling===erase && migrate.getBoundingClientRect().bottom<=erase.getBoundingClientRect().top,
+      centered:[signout,migrate,erase].every(center)};
+  });
+  assert.deepEqual(layout,{singleButton:true,sameStyle:true,underlined:true,order:true,centered:true});
+}
 async function accountMenu(page) {
   if (!(await page.locator("#folder-modal").isVisible())) await page.locator("#sort-button").click();
   await page.locator("#cloud-study").waitFor({state:"visible"});
@@ -127,9 +143,7 @@ async function main(){
     await accountMenu(p);
     assert.equal(await p.locator("#cloud-menu-avatar").isVisible(),false,"menu keeps the close icon");
     await assertCenteredAccountIcon(p,"#sort-button .menu-toggle-icon");
-    const desktopWidths=await p.locator(".cloud-study-buttons button:not([hidden])").evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().width));
-    assert.equal(desktopWidths.length,2);
-    assert.ok(Math.abs(desktopWidths[0]-desktopWidths[1])<1,"desktop buttons must be equally wide");
+    await verifyAccountActions(p);
     await accountMenu(p);
     await p.locator("#cloud-import").click();
     await p.waitForFunction(()=>!cloudSwitching);
@@ -139,14 +153,7 @@ async function main(){
     await login(q,"alice");
     await q.waitForFunction(()=>cachedTotalRecord().correct===1);
     await accountMenu(q);
-    const layout=await q.evaluate(()=>{
-      const group=document.querySelector(".cloud-study-buttons").getBoundingClientRect();
-      const buttons=[...document.querySelectorAll(".cloud-study-buttons button:not([hidden])")].map(e=>e.getBoundingClientRect());
-      return {equal:Math.abs(buttons[0].width-buttons[1].width)<1, count:buttons.length,
-        oneRow:buttons.every(r=>Math.abs(r.top-buttons[0].top)<1),
-        fits:buttons.every(r=>r.left>=group.left-1&&r.right<=group.right+1)};
-    });
-    assert.deepEqual(layout,{equal:true,count:2,oneRow:true,fits:true},"mobile account actions must be equally wide on one row");
+    await verifyAccountActions(q);
     await assertCenteredAccountIcon(q,"#sort-button .menu-toggle-icon");
     await q.locator("#sort-button").click();
     await assertCenteredAccountIcon(q,"#cloud-menu-photo");

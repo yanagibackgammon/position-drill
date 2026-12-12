@@ -121,6 +121,8 @@ class UIContractTests(unittest.TestCase):
         self.assertIn('http-equiv="Content-Security-Policy"',INDEX)
         for key in ("import", "signout", "google-button", "status", "delete", "cancel-delete"):
             self.assertEqual(INDEX.count(f'id="cloud-{key}"'), 1)
+        self.assertRegex(INDEX, r'<button id="cloud-import" class="cloud-text-action"[^>]*>Import device history</button>\s*<button id="cloud-delete" class="cloud-text-action"[^>]*>Delete cloud history</button>')
+        self.assertRegex(INDEX, r'class="cloud-study-buttons"[^>]*>\s*<button id="cloud-signout"[^>]*>Sign out</button>\s*</div>')
 
     def test_review_and_position_type_wording(self):
         self.assertIn('title="More incorrect answers than correct ones"', INDEX)

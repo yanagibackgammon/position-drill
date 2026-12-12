@@ -1216,12 +1216,8 @@ body.folder-modal-open { overflow: hidden; }
 /* Optional cloud history controls at the end of the scrollable menu. */
 .cloud-study { padding: 12px 14px; color: var(--gray); font-size: var(--font-xs); background: var(--black); }
 .cloud-study-controls { display: block; }
-.cloud-study-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.cloud-study-buttons { display: grid; grid-template-columns: minmax(0, 1fr); width: 50%; margin-inline: auto; }
 .cloud-study-buttons button { min-width: 0; }
-@media (max-width: 790px) {
-  .cloud-study-buttons { gap: 4px; }
-  .cloud-study-controls .cloud-study-buttons button { padding-inline: 5px; }
-}
 .cloud-study-controls button { min-height: 36px; border: 1px solid var(--line); color: var(--white); background: var(--black); border-radius: 4px; padding: 4px 10px; font-size: var(--font-xs); cursor: pointer; }
 .cloud-study-controls button:hover { background: var(--line); }
 .cloud-study-controls button:disabled { opacity: .55; cursor: default; }
