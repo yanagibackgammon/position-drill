@@ -36,3 +36,7 @@ assert.equal(run('cloudLegacyEvents({old:{correct:10,wrong:7}}, {day,correct:0,w
 assert.equal(run('cloudLegacyEvents({old:{correct:12,wrong:7}}, {day,correct:2,wrong:0}, s,[q]).length'),2);
 assert.notEqual(run('cloudStoreKey("123")'),run('cloudStoreKey("456")'));
 console.log("ok - account snapshots, pending retries, duplicate pages, canonical legacy import, account isolation");
+
+assert.equal(run('cloudSnapshotForAccount(null,{generation:"legacy"}).generation'),"legacy");
+assert.throws(()=>run('cloudSnapshotForAccount({...blankCloudSnapshot("deleted")},{generation:"legacy"})'));
+assert.throws(()=>run('cloudSnapshotForAccount({...blankCloudSnapshot("new")},{generation:"old"})'));

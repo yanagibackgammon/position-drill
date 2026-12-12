@@ -108,7 +108,8 @@ class UIContractTests(unittest.TestCase):
         self.assertNotIn('id="cloud-signin"', INDEX)
         self.assertNotIn("Device-only history", INDEX)
         self.assertNotIn('id="cloud-account"', INDEX)
-        for key in ("import", "signout", "google-button", "status"):
+        self.assertRegex(INDEX, r'href="privacy.html"[^>]*>Privacy Policy</a>\s*</section>')
+        for key in ("import", "signout", "google-button", "status", "delete"):
             self.assertEqual(INDEX.count(f'id="cloud-{key}"'), 1)
 
     def test_review_and_position_type_wording(self):

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC_ROOT = frozenset({"index.html", "app.js", "styles.css", "favicon.ico",
+PUBLIC_ROOT = frozenset({"index.html", "privacy.html", "app.js", "styles.css", "favicon.ico",
     "favicon-16x16.png", "favicon-32x32.png", "apple-touch-icon.png", ".nojekyll"})
 PUBLIC_DATA = frozenset({"data/index.json", "data/index-v2.json", "data/positions.json", "data/manifest.json"})
 ASSET_PATH = re.compile(r"assets/(boards|boards-quiz|boards-moves)/[0-9a-f]{32}\.svg\Z")

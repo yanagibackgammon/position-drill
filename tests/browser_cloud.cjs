@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const {chromium}=require("playwright");
 const base=process.env.POSITION_DRILL_TEST_URL||"http://127.0.0.1:8765/";
 const api="https://position-drill-sync.nobusukeyanagi-backgammon.workers.dev";
-const sessions=new Map(),events=new Map();
+const sessions=new Map(),events=new Map(),generations=new Map();
 const picture="https://lh3.googleusercontent.com/mock-profile";
 const credential=who=>["eyJhbGciOiJSUzI1NiJ9",Buffer.from(JSON.stringify({sub:who==="alice"?"111":"222",picture:who==="alice"?picture:"https://example.invalid/not-google"})).toString("base64url"),"test"].join(".");
 let serial=0,offline=false;
@@ -24,7 +24,9 @@ async function setup(browser,viewport={width:1280,height:900},legacyURL=false){
     if(path==="/v1/session"&&method==="POST"){
       const userId=JSON.parse(Buffer.from(r.postDataJSON().credential.split(".")[1],"base64url").toString()).sub;
       const token=(++serial).toString(16).padStart(64,"0"),expiresAt=Math.floor(Date.now()/1000)+86400;
-      sessions.set(token,{userId,expiresAt});return finish(200,{userId,token,expiresAt});
+      if(!generations.has(userId))generations.set(userId,require("node:crypto").randomUUID());
+      const generation=generations.get(userId);
+      sessions.set(token,{userId,expiresAt,generation});return finish(200,{userId,token,expiresAt,generation});
     }
     const token=(r.headers().authorization||"").slice(7),session=sessions.get(token);
     if(!session)return finish(401,{error:"session_expired"});
@@ -32,7 +34,13 @@ async function setup(browser,viewport={width:1280,height:900},legacyURL=false){
       if(method==="DELETE"){sessions.delete(token);return finish(204,null);}
       return finish(200,session);
     }
+    if(path==="/v1/account"&&method==="DELETE"){
+      events.delete(session.userId);generations.delete(session.userId);
+      for(const [key,value] of sessions)if(value.userId===session.userId)sessions.delete(key);
+      return finish(204,null);
+    }
     const body=r.postDataJSON(),list=events.get(session.userId)||[];
+    if(body.generation!==session.generation)return finish(409,{error:"account_generation_changed"});
     for(const e of body.events)if(!list.some(old=>old.id===e.id))list.push({...e,seq:list.length+1});
     events.set(session.userId,list);
     const page=list.filter(e=>e.seq>body.cursor).slice(0,256);
@@ -41,7 +49,7 @@ async function setup(browser,viewport={width:1280,height:900},legacyURL=false){
   const page=await context.newPage(),errors=[];
   page.setDefaultTimeout(15000);
   page.on("pageerror",e=>errors.push(String(e)));
-  page.on("dialog",d=>d.accept());
+  page.on("dialog",d=>d.accept(d.type()==="prompt"?"DELETE":undefined));
   await page.goto(base+(legacyURL?"?sync=1":""),{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>typeof cloudEnabled!=="undefined"&&cloudEnabled&&state.current&&!document.querySelector("#cloud-study").hidden);
   assert.equal(await page.locator("#cloud-study").isVisible(),false,"account controls are hidden when the menu is closed");
@@ -79,6 +87,9 @@ async function main(){
     console.log("Cloud test: guest isolation and first sign-in");
     await accountMenu(p);
     await p.getByRole("button",{name:"Sign in with Google",exact:true}).waitFor({state:"visible"});
+    assert.equal(await p.locator("#cloud-study > :last-child").textContent(),"Privacy Policy");
+    const policy=await p.request.get(base+"privacy.html");assert.equal(policy.status(),200);
+    assert.ok((await policy.text()).includes("Delete cloud history"));
     assert.equal(a.getGISRequests(),1);
     assert.equal(await p.locator("#cloud-account").count(),0);
     assert.equal(await p.locator("#cloud-signin").count(),0);
@@ -160,6 +171,17 @@ async function main(){
     await p.waitForFunction(()=>!cloudSwitching);
     await sync(p);
     assert.deepEqual(await total(p),{correct:2,wrong:1});
+    console.log("Cloud test: deletion, session revocation and safe reauthentication");
+    await p.locator("#cloud-delete").click();
+    await p.waitForFunction(()=>!cloudAccount&&!cloudSwitching);
+    assert.deepEqual(await total(p),{correct:1,wrong:0},"guest data survives erasure");
+    await sync(q);
+    await q.waitForFunction(()=>cloudAccount?.needsLogin);
+    await login(q,"alice");
+    assert.deepEqual(await total(q),{correct:0,wrong:0},"erased data cannot return on re-login");
+    await login(p,"alice");
+    assert.deepEqual(await total(p),{correct:0,wrong:0},"initiating device is also reset");
+    assert.equal(events.get("222").length,1,"other account untouched");
     assert.deepEqual([...a.errors,...b.errors],[]);
     console.log("Cloud browser tests passed: independent devices, guest isolation, offline retry, reload, account switching and repeat import (mock API/Google).");
     await a.context.close();await b.context.close();

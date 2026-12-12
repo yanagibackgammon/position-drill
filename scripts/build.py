@@ -1366,6 +1366,7 @@ def build() -> None:
     # Publish only the assembled UI and approved public assets.
     public_files = (
         "index.html",
+        "privacy.html",
         "favicon.ico",
         "favicon-16x16.png",
         "favicon-32x32.png",

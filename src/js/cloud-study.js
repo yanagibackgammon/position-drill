@@ -11,8 +11,29 @@ let cloudTimer = null, cloudDueAt = 0, cloudBusy = null, cloudRetry = 0, cloudGo
 let cloudEnabled = false, cloudNotice = "";
 
 function cloudStoreKey(userId) { return "position-drill-cloud-records-v1:"+userId; }
-function blankCloudSnapshot() {
-  return {format:1, revision:0, cursor:0, base:{}, answers:{}, baseDaily:{}, answersDaily:{}, pending:[]};
+function blankCloudSnapshot(generation="legacy") {
+  return {format:1, generation, revision:0, cursor:0, base:{}, answers:{}, baseDaily:{}, answersDaily:{}, pending:[]};
+}
+function cloudGeneration(account){return account?.generation||"legacy";}
+function cloudSnapshotForAccount(raw,account){
+  const snapshot=raw==null?blankCloudSnapshot(cloudGeneration(account)):cloudValidatedSnapshot(raw);
+  if((snapshot.generation||"legacy")!==cloudGeneration(account))throw Error("Account generation changed");
+  return snapshot;
+}
+// Only a fresh, server-verified login may replace an older generation.
+async function cloudPrepareGeneration(account){
+  const key=cloudStoreKey(account.userId);
+  const result=await updateLocalDB([key],values=>{
+    const raw=values.get(key),previous=cloudValidatedSnapshot(raw);
+    const generation=cloudGeneration(account);
+    if((previous.generation||"legacy")===generation)return {writes:[],result:previous};
+    if(raw&&!account.generation)throw Error("Server version mismatch");
+    const snapshot=blankCloudSnapshot(generation);
+    snapshot.revision=previous.revision+1;
+    return {writes:[[key,snapshot]],result:snapshot};
+  });
+  if(!result.ok)throw Error("Account storage unavailable");
+  return result.result;
 }
 function cloudMap(v){return !!v&&typeof v==="object"&&!Array.isArray(v);}
 function cloudCount(v){return Number.isSafeInteger(v)&&v>=0&&v<=1000000000;}
@@ -95,7 +116,7 @@ function cloudApplyPage(snapshot,page,requestCursor,submitted){
 async function cloudMutate(account,updater){
   const key=cloudStoreKey(account.userId);
   const result=await updateLocalDB([key],values=>{
-    const snapshot=cloudValidatedSnapshot(values.get(key));
+    const snapshot=cloudSnapshotForAccount(values.get(key),account);
     updater(snapshot);
     snapshot.revision++;
     return {writes:[[key,snapshot]],result:snapshot};
@@ -110,14 +131,14 @@ async function cloudRead(account){
   // silently fall back to guest storage if it is unavailable.
   const key=cloudStoreKey(account.userId);
   const result=await updateLocalDB([key],values=>{
-    const snapshot=cloudValidatedSnapshot(values.get(key));
+    const snapshot=cloudSnapshotForAccount(values.get(key),account);
     return {writes:[],result:snapshot};
   });
   if(!result.ok)throw Error("Account storage unavailable");
   return result.result;
 }
 function cloudPublish(account,snapshot){
-  if(cloudAccount!==account||(cloudSnapshot&&snapshot.revision<cloudSnapshot.revision))return;
+  if(cloudAccount!==account||(cloudSnapshot&&snapshot.revision<=cloudSnapshot.revision))return;
   cloudSnapshot=snapshot;
   const view=cloudStudyView(snapshot);
   state.progress=view.progress;
@@ -127,7 +148,15 @@ function cloudPublish(account,snapshot){
   cloudRender();
 }
 function cloudDailyRecord(){
-  return cloudSnapshot?cloudStudyView(cloudSnapshot).daily:{day:quizDayKey(),correct:0,wrong:0};
+  const day=quizDayKey(),s=cloudSnapshot;
+  if(!s)return {day,correct:0,wrong:0};
+  let base=mergedRecord(s.baseDaily[day]),answers=mergedRecord(s.answersDaily[day]);
+  for(const e of s.pending){
+    if(e.day!==day)continue;
+    if(e.kind==="answer")answers=cloudAddRecord(answers,e);
+    else if(e.kind==="legacy-daily")base=mergedRecord(base,e);
+  }
+  return {day,...cloudAddRecord(base,answers)};
 }
 async function cloudRefreshLocal(){
   const account=cloudAccount;
@@ -150,7 +179,8 @@ async function cloudPersistAnswer(position,result){
 }
 function cloudSessionShape(v){
   return cloudMap(v)&&typeof v.userId==="string"&&/^[0-9]{1,255}$/.test(v.userId)&&
-    typeof v.token==="string"&&/^[0-9a-f]{64}$/.test(v.token)&&Number.isSafeInteger(v.expiresAt);
+    typeof v.token==="string"&&/^[0-9a-f]{64}$/.test(v.token)&&Number.isSafeInteger(v.expiresAt)&&
+    (v.generation===undefined||v.generation==="legacy"||/^[0-9a-f-]{36}$/.test(v.generation));
 }
 // The server has already verified this exact Google ID token. The browser
 // reads its picture claim only for presentation; it never derives identity
@@ -175,7 +205,7 @@ function cloudCredentialPicture(credential,userId){
 }
 function cloudSaveSession(account){
   try{
-    if(account)sessionStorage.setItem(CLOUD_SESSION_KEY,JSON.stringify({userId:account.userId,token:account.token,expiresAt:account.expiresAt,picture:cloudSafePicture(account.picture)}));
+    if(account)sessionStorage.setItem(CLOUD_SESSION_KEY,JSON.stringify({userId:account.userId,token:account.token,expiresAt:account.expiresAt,generation:account.generation,picture:cloudSafePicture(account.picture)}));
     else sessionStorage.removeItem(CLOUD_SESSION_KEY);
   }catch{}
 }
@@ -189,12 +219,16 @@ async function cloudRequest(path,{method="GET",body,account}={}){
     const response=await fetch(CLOUD_API+path,{method,credentials:"omit",cache:"no-store",redirect:"error",
       headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(account?{Authorization:"Bearer "+account.token}:{})},
       ...(body!==undefined?{body:JSON.stringify(body)}:{}),signal:controller.signal});
-    if(!response.ok){const error=Error("Sync request failed");error.status=response.status;throw error;}
+    if(!response.ok){const error=Error("Sync request failed");error.status=response.status;
+      try{error.code=(await response.json()).error;}catch{}
+      throw error;}
     return response.status===204?null:await response.json();
   }finally{window.clearTimeout(timer);}
 }
 function cloudSchedule(delay=CLOUD_POLL_MS){
   if(!cloudAccount||cloudAccount.needsLogin)return;
+  // Idle background tabs do not poll. Keep flushing durable unsent work.
+  if(document.hidden&&!cloudSnapshot?.pending.length)return;
   const due=Date.now()+delay;
   // Continuous answering must not postpone an already scheduled flush.
   if(cloudTimer!==null&&cloudDueAt<=due)return;
@@ -205,6 +239,7 @@ function cloudSchedule(delay=CLOUD_POLL_MS){
 async function cloudSync(){
   const account=cloudAccount;
   if(!account||account.needsLogin)return;
+  if(document.hidden&&!cloudSnapshot?.pending.length)return;
   if(cloudSwitching||cloudBusy){cloudSchedule(1000);return;}
   if(window.navigator?.onLine===false){cloudNotice="Offline — answers saved on this device.";cloudRender();cloudSchedule(CLOUD_POLL_MS);return;}
   if(cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
@@ -216,29 +251,40 @@ async function cloudSync(){
     if(!account.verified){
       const remote=await cloudRequest("/v1/session",{account});
       if(remote?.userId!==account.userId||remote.expiresAt!==account.expiresAt)throw Error("Account mismatch");
-      account.verified=true;
+      if((remote.generation||"legacy")!==cloudGeneration(account)){
+        const e=Error("Account changed");e.status=401;throw e;
+      }
+      account.generation=remote.generation;account.verified=true;cloudSaveSession(account);
     }
+    let more=false;
     // Limit one flush to four requests, yielding to the UI and free quota.
     for(let i=0;i<4;i++){
       if(cloudAccount!==account||cloudSwitching)return;
       const before=await cloudRead(account);
       const submitted=before.pending.slice(0,CLOUD_BATCH);
-      const page=await cloudRequest("/v1/sync",{method:"POST",account,body:{cursor:before.cursor,events:submitted}});
-      const next=await cloudMutate(account,s=>cloudApplyPage(s,page,before.cursor,submitted));
+      const page=await cloudRequest("/v1/sync",{method:"POST",account,body:{cursor:before.cursor,events:submitted,generation:cloudGeneration(account)}});
+      // A read-only poll with no new events should not rewrite IndexedDB,
+      // invalidate caches or notify every other tab.
+      let next;
+      if(!submitted.length&&Array.isArray(page.events)&&!page.events.length){
+        cloudApplyPage(before,page,before.cursor,submitted);
+        next=before;
+      }else next=await cloudMutate(account,s=>cloudApplyPage(s,page,before.cursor,submitted));
       cloudPublish(account,next);
-      if(!page.hasMore&&!next.pending.length)break;
+      more=page.hasMore||next.pending.length>0;
+      if(!more)break;
     }
     if(cloudAccount!==account)return;
     cloudRetry=0;
-    cloudNotice=cloudSnapshot?.pending.length?"Saved locally — syncing remaining answers.":"Synced";
-    delay=cloudSnapshot?.pending.length?CLOUD_FLUSH_MS:CLOUD_POLL_MS;
+    cloudNotice=more?"Syncing…":"Synced";
+    delay=more?500:CLOUD_POLL_MS;
   }catch(error){
     if(cloudAccount!==account)return;
-    if(error.status===401){
+    if(error.status===401||error.code==="account_generation_changed"){
       account.needsLogin=true;
       cloudNotice="Session expired — sign in again to sync. Local answers are retained.";
     }else{
-      cloudNotice="Sync unavailable — answers saved on this device.";
+      cloudNotice=error.status===429?"Sync limit reached — answers saved on this device. Retrying automatically.":"Sync unavailable — answers saved on this device.";
       delay=Math.min(300000,15000*2**Math.min(cloudRetry++,5));
     }
   }finally{
@@ -247,7 +293,7 @@ async function cloudSync(){
   }
 }
 async function cloudActivate(account){
-  const snapshot=await cloudRead(account);
+  const snapshot=account.verified?await cloudPrepareGeneration(account):await cloudRead(account);
   cloudAccount=account;
   cloudSnapshot=null;
   cloudRetry=0;cloudNotice="Saved account history loaded.";
@@ -295,6 +341,35 @@ async function cloudLogout(){
   }catch{cloudNotice="Could not switch history. Try again.";}
   finally{cloudSwitching=false;cloudRender();}
 }
+async function cloudDeleteHistory(){
+  const account=cloudAccount;
+  if(!account||!account.generation||account.needsLogin||cloudSwitching||judging)return;
+  if(window.prompt("Permanently delete all cloud study history for this Google account, including unsynced answers on this browser? This signs out all devices. Device-only history is unchanged. Type DELETE to confirm.")!=="DELETE")return;
+  cloudSwitching=true;cloudRender();
+  if(cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
+  try{
+    const [progress,daily]=await Promise.all([loadProgress(),loadDaily()]);
+    await cloudRequest("/v1/account",{method:"DELETE",account});
+    // The remote deletion is committed. Never report it as failed merely
+    // because clearing this browser's copy encounters a storage error.
+    const key=cloudStoreKey(account.userId);
+    const cleared=await updateLocalDB([key],values=>{
+      const previous=cloudValidatedSnapshot(values.get(key));
+      if((previous.generation||"legacy")!==cloudGeneration(account))return {writes:[],result:true};
+      const next=blankCloudSnapshot("deleted");next.revision=previous.revision+1;
+      return {writes:[[key,next]],result:true};
+    });
+    cloudAccount=null;cloudSnapshot=null;cloudSaveSession(null);
+    try{localStorage.setItem(CLOUD_CHANGE_KEY,crypto.randomUUID());}catch{}
+    document.getElementById("cloud-google-button")?.replaceChildren();
+    state.progress=progress;state.daily=daily;totalCache=null;
+    resetCurrentSelection();renderCurrent();
+    cloudNotice=cleared.ok?"Cloud history deleted.":"Cloud history deleted. Clear this site's browser data to remove the remaining local copy.";
+  }catch(error){
+    if(error.status===401)account.needsLogin=true;
+    cloudNotice="Deletion could not be confirmed. Sign in again to verify before retrying.";
+  }finally{cloudSwitching=false;cloudRender();if(cloudAccount===account)cloudSchedule(0);}
+}
 function cloudLegacyEvents(progress,daily,snapshot,positions){
   const canonical={};
   // Map any historical IDs onto the existing stable progress keys.
@@ -323,7 +398,7 @@ function cloudLegacyEvents(progress,daily,snapshot,positions){
 }
 async function cloudImportGuest(){
   const account=cloudAccount;
-  if(!account||cloudSwitching||judging)return;
+  if(!account||account.needsLogin||cloudSwitching||judging)return;
   if(!window.confirm("Copy device-only history into this Google account? Historical counts from different devices are combined by the higher count per position and result, not added. Your original device-only history stays intact."))return;
   cloudSwitching=true;cloudRender();
   try{
@@ -356,7 +431,6 @@ function cloudRenderAvatar(){
   photo.src=picture;
 }
 const CLOUD_QUIET_NOTICES=new Set(["","Synced","Syncing…","Saved account history loaded.",
-  "Optional cloud sync (beta)","Choose a Google account using the button.",
   "Signed out. Device-only history is active.","Signing in…"]);
 function cloudRender(){
   cloudRenderAvatar();
@@ -367,11 +441,14 @@ function cloudRender(){
   const signed=!!cloudAccount;
   const login=document.getElementById("cloud-google-button"),logout=document.getElementById("cloud-signout"),
     migrate=document.getElementById("cloud-import"),
-    status=document.getElementById("cloud-status");
+    status=document.getElementById("cloud-status"),erase=document.getElementById("cloud-delete");
   login.hidden=(signed&&!cloudAccount.needsLogin)||cloudSwitching;
   panel.querySelector(".cloud-study-controls").hidden=!signed;
   logout.hidden=migrate.hidden=!signed;
-  logout.disabled=migrate.disabled=cloudSwitching;
+  logout.disabled=cloudSwitching;
+  migrate.disabled=cloudSwitching||!!cloudAccount?.needsLogin;
+  erase.hidden=!signed||!cloudAccount.generation;
+  erase.disabled=cloudSwitching||!!cloudAccount?.needsLogin;
   const pending=signed?(cloudSnapshot?.pending.length||0):0;
   const notice=CLOUD_QUIET_NOTICES.has(cloudNotice)?"":cloudNotice;
   status.textContent=[notice,pending?pending+" pending":""].filter(Boolean).join(" · ");
@@ -418,15 +495,19 @@ async function initCloudStudy(){
   cloudEnabled=true;
   document.getElementById("cloud-signout").addEventListener("click",cloudLogout);
   document.getElementById("cloud-import").addEventListener("click",cloudImportGuest);
+  document.getElementById("cloud-delete").addEventListener("click",cloudDeleteHistory);
   window.addEventListener("online",()=>cloudSchedule(0));
   window.addEventListener("storage",e=>{if(e.key===CLOUD_CHANGE_KEY)void cloudRefreshLocal();});
-  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&cloudAccount)cloudSchedule(0);});
+  document.addEventListener("visibilitychange",()=>{
+    if(!document.hidden&&cloudAccount)cloudSchedule(0);
+    else if(!cloudSnapshot?.pending.length&&cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
+  });
   if(restored){
     cloudSwitching=true;
     try{
       await cloudActivate({...restored,verified:false,needsLogin:restored.expiresAt<=Math.floor(Date.now()/1000)});
       if(cloudAccount.needsLogin)cloudNotice="Session expired — sign in again to sync.";
-    }catch{cloudNotice="Account storage unavailable. Sign in again; guest history is unchanged.";}
+    }catch{cloudSaveSession(null);cloudNotice="Account storage unavailable or changed. Sign in again; guest history is unchanged.";}
     finally{cloudSwitching=false;}
     if(cloudAccount)cloudSchedule(0);
   }
