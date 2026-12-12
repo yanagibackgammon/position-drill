@@ -26,10 +26,6 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - name: Generate dependency lockfile for review
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          node -e 'for(const line of require("node:fs").readFileSync("package-lock.json","utf8").trimEnd().split("\n")) console.log("LOCKFILE|"+line)'
       - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npx --no-install wrangler deploy --dry-run --outdir /tmp/position-drill-worker
