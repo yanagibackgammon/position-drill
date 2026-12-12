@@ -52,10 +52,17 @@ async function main(){
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"narrow layout overflow");
     }
     await audit(page,"mobile");
-    for(const file of ["privacy.html","terms.html"]){
-      await page.goto(base+file);
-      await audit(page,file);
-    }
+    await page.goto(base+"privacy.html",{waitUntil:"load"});
+    await page.locator("#privacy").waitFor({state:"visible"});
+    await page.locator("#terms").waitFor({state:"visible"});
+    await audit(page,"combined privacy policy / terms of use");
+    // The old URL is a compatibility redirect. Wait for its destination
+    // document instead of injecting axe into the outgoing execution context.
+    const legacyDestination=new URL("privacy.html#terms",base).href;
+    await page.goto(base+"terms.html",{waitUntil:"domcontentloaded"});
+    await page.waitForURL(legacyDestination,{waitUntil:"load"});
+    await page.locator("#terms").waitFor({state:"visible"});
+    assert.equal(page.url(),legacyDestination,"legacy terms URL must redirect to combined terms section");
     assert.deepEqual(errors,[]);
     await context.close();
   }finally{await browser.close();}
