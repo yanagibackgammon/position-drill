@@ -80,7 +80,7 @@ async function main(){
     await accountMenu(p);
     await p.getByRole("button",{name:"Sign in with Google",exact:true}).waitFor({state:"visible"});
     assert.equal(a.getGISRequests(),1);
-    assert.equal(await p.locator("#cloud-account").isVisible(),false);
+    assert.equal(await p.locator("#cloud-account").count(),0);
     assert.equal(await p.locator("#cloud-signin").count(),0);
     assert.equal(await p.locator("#cloud-status").isVisible(),false,"no routine guest explanation");
     assert.equal(await p.locator("#cloud-menu-avatar").isVisible(),false);
@@ -97,6 +97,9 @@ async function main(){
     assert.equal(await p.locator("#sort-button .menu-toggle-icon").isVisible(),false);
     await accountMenu(p);
     assert.equal(await p.locator("#cloud-menu-avatar").isVisible(),false,"menu keeps the close icon");
+    const desktopWidths=await p.locator(".cloud-study-buttons button:not([hidden])").evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().width));
+    assert.equal(desktopWidths.length,2);
+    assert.ok(Math.abs(desktopWidths[0]-desktopWidths[1])<1,"desktop buttons must be equally wide");
     await accountMenu(p);
     await p.locator("#cloud-import").click();
     await p.waitForFunction(()=>!cloudSwitching);
@@ -107,14 +110,13 @@ async function main(){
     await q.waitForFunction(()=>cachedTotalRecord().correct===1);
     await accountMenu(q);
     const layout=await q.evaluate(()=>{
-      const label=document.getElementById("cloud-account").getBoundingClientRect();
       const group=document.querySelector(".cloud-study-buttons").getBoundingClientRect();
       const buttons=[...document.querySelectorAll(".cloud-study-buttons button:not([hidden])")].map(e=>e.getBoundingClientRect());
-      return {below:group.top>=label.bottom, count:buttons.length,
+      return {equal:Math.abs(buttons[0].width-buttons[1].width)<1, count:buttons.length,
         oneRow:buttons.every(r=>Math.abs(r.top-buttons[0].top)<1),
         fits:buttons.every(r=>r.left>=group.left-1&&r.right<=group.right+1)};
     });
-    assert.deepEqual(layout,{below:true,count:2,oneRow:true,fits:true},"mobile account actions must occupy the second row");
+    assert.deepEqual(layout,{equal:true,count:2,oneRow:true,fits:true},"mobile account actions must be equally wide on one row");
     await q.locator("#sort-button").click();
     console.log("Cloud test: failed request retains answer");
     offline=true;

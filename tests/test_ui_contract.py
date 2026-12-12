@@ -91,6 +91,7 @@ class UIContractTests(unittest.TestCase):
         self.assertIn('referrerpolicy="no-referrer"', INDEX)
         self.assertNotIn('id="cloud-signin"', INDEX)
         self.assertNotIn("Device-only history", INDEX)
+        self.assertNotIn('id="cloud-account"', INDEX)
         for key in ("import", "signout", "google-button", "status"):
             self.assertEqual(INDEX.count(f'id="cloud-{key}"'), 1)
 

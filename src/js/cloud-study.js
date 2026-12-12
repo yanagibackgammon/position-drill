@@ -367,12 +367,11 @@ function cloudRender(){
   const signed=!!cloudAccount;
   const login=document.getElementById("cloud-google-button"),logout=document.getElementById("cloud-signout"),
     migrate=document.getElementById("cloud-import"),
-    label=document.getElementById("cloud-account"),status=document.getElementById("cloud-status");
+    status=document.getElementById("cloud-status");
   login.hidden=(signed&&!cloudAccount.needsLogin)||cloudSwitching;
   panel.querySelector(".cloud-study-controls").hidden=!signed;
   logout.hidden=migrate.hidden=!signed;
   logout.disabled=migrate.disabled=cloudSwitching;
-  label.textContent=signed?"Google account •••"+cloudAccount.userId.slice(-6):"";
   const pending=signed?(cloudSnapshot?.pending.length||0):0;
   const notice=CLOUD_QUIET_NOTICES.has(cloudNotice)?"":cloudNotice;
   status.textContent=[notice,pending?pending+" pending":""].filter(Boolean).join(" · ");
