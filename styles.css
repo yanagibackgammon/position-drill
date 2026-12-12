@@ -1221,7 +1221,10 @@ body.folder-modal-open { overflow: hidden; }
 .cloud-study-controls button { width: 100%; height: 40px; min-height: 40px; border: 1px solid #8E918F; color: var(--white); background: #131314; border-radius: 20px; padding: 4px 12px; font-size: var(--font-sm); font-weight: 500; cursor: pointer; }
 .cloud-study-controls button:hover { background: var(--line); }
 .cloud-study-controls button:disabled { opacity: .55; cursor: default; }
-#cloud-google-button { display: flex; justify-content: center; min-height: 40px; max-width: 100%; }
+/* GIS embeds a light-scheme document even when its button uses a dark theme.
+   Match the iframe canvas scheme to avoid opaque white corners on dark pages. */
+#cloud-google-button { display: flex; justify-content: center; min-height: 40px; max-width: 100%; color-scheme: light; background: transparent; }
+#cloud-google-button iframe { color-scheme: light; background-color: transparent; }
 .cloud-study-controls:not([hidden]) + #cloud-google-button { margin-top: 8px; }
 .cloud-study p { margin: 6px 0 0; line-height: 1.5; overflow-wrap: anywhere; }
 
