@@ -45,13 +45,6 @@ assert.equal(run("s.anchor===older.id"),true);
 assert.match(run("cloudNewNonce()"),/^[0-9a-f]{64}$/);
 assert.notEqual(run("cloudNewNonce()"),run("cloudNewNonce()"));
 
-const backup=JSON.parse(run('JSON.stringify(validateHistoryBackup({format:HISTORY_BACKUP_FORMAT,version:1,source:"cloud",progress:{[k]:{correct:11,wrong:8}},daily:{[day]:{correct:1,wrong:1}}}))'));
-assert.equal(backup.progress["xgid:checker:abc"].correct,11);
-assert.throws(()=>run('validateHistoryBackup({format:HISTORY_BACKUP_FORMAT,version:1,source:"cloud",progress:JSON.parse(\'{"__proto__":{"correct":1,"wrong":0}}\'),daily:{}})'));
-assert.throws(()=>run('validateHistoryBackup({format:HISTORY_BACKUP_FORMAT,version:1,source:"device",progress:{[k]:{correct:-1,wrong:0}},daily:{}})'));
-assert.throws(()=>run('validateHistoryBackup({format:HISTORY_BACKUP_FORMAT,version:1,source:"device",progress:{},daily:{"2026-02-30":{correct:1,wrong:0}}})'));
-assert.equal(run('historyDailyMap(s)[day].correct'),1);
-
 assert.throws(()=>run('cloudValidatedSnapshot({...blankCloudSnapshot(),base:{[k]:{correct:-1,wrong:0}}})'));
 const large=JSON.parse(run(`JSON.stringify((()=>{
   const start=Date.now(),x=blankCloudSnapshot();

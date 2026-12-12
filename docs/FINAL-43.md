@@ -13,20 +13,20 @@ Approved 2026-12-12. No.44–50 are deferred. This is the fixed list, not an exp
 | 8 | Expired sessions | Indexed expiry, daily bounded cleanup and test |
 | 9 | CSP | Conservative static script/object/base/form policy; real GIS compatibility acceptance required |
 | 10 | Same-origin boundary | Reviewed and documented; separate-origin migration deferred to preserve URL/storage |
-| 11 | JSON backup/restore | Validated portable export; device max-merge, empty cloud restore, download/file tests |
+| 11 | JSON backup/restore | Implemented and subsequently removed by owner request on 2026-12-12; no manual user backup/restore UI |
 | 12 | Large account | 50k aggregate/4096 pending fixture; 4096-event SQLite pagination and duplicate retry |
 | 13 | Event growth | Retention/capacity thresholds and compaction safety policy; no destructive compaction |
 | 14 | Time zones | Local 04:00 study-day semantics documented, preserve existing behavior |
 | 15 | Legacy import | Stable key mapping, max baseline, duplicate import tests; independent pre-sync counts may undercount |
-| 16 | Storage recovery | Durable outbox, corruption validation, rebuild confirmed aggregates if pending valid; export/recovery instructions |
-| 17 | Removed positions | Retain historical keys; total reflects present corpus; backup retains historical records |
+| 16 | Storage recovery | Durable outbox, corruption validation, rebuild confirmed aggregates if pending valid; recovery instructions |
+| 17 | Removed positions | Retain historical keys; total reflects present corpus; storage retains historical records |
 | 18 | Health | Six-hour read-only Pages, Worker and D1 check; Cloudflare dashboard metrics owner review |
 | 19 | Release compatibility | Asset hashes, revision, API features and schema comparison |
 | 20 | Backup / restore | Time Travel and private export runbook, maintenance gate; live recovery drill owner-only |
 | 21 | Lockfile | CI-generated npm lock and npm ci |
 | 22 | Dependency updates | Dependabot weekly/monthly, scheduled npm audit, review before merge |
 | 23 | Actions permissions | Read-only tests/monitor/audit, Pages deploy job scoped write/OIDC, pinned generations |
-| 24 | Cloud source organization | Split study, sync, auth, menu and backup fragments |
+| 24 | Cloud source organization | Split study, sync, auth and menu fragments |
 | 25 | API/DB spec | docs/API.md with routes, migrations, error semantics |
 | 26 | README | Current architecture and semantics, remove obsolete rollout history |
 | 27 | Deployment recovery | docs/CLOUD-OPERATIONS.md, no automatic data rollback |
@@ -43,7 +43,7 @@ Approved 2026-12-12. No.44–50 are deferred. This is the fixed list, not an exp
 | 38 | OAuth privacy URL | Public page and exact URL documented; owner must register in console |
 | 39 | Policy/retention | Updated public text and operator review boundary |
 | 40 | Source rights | Owner review required; public source/name disclosure documented; no arbitrary deletion |
-| 41 | Terms | Concise English public page and menu link |
+| 41 | Terms | Combined with Privacy Policy; old URL redirects |
 | 42 | Contact | Verified existing public X and operator website links |
 | 43 | Metadata | Canonical, OGP and Twitter description, public release checks |
 

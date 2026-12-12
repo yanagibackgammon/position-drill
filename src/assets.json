@@ -6,7 +6,6 @@
     "src/js/cloud-sync.js",
     "src/js/cloud-auth.js",
     "src/js/cloud-menu.js",
-    "src/js/history-backup.js",
     "src/js/filters.js",
     "src/js/similarity.js",
     "src/js/boards.js",

@@ -1,7 +1,6 @@
 // Real browser/IndexedDB; mock Google and the deployed API at the network boundary.
 const assert=require("node:assert/strict");
 const {chromium}=require("playwright");
-const fs=require("node:fs/promises");
 const base=process.env.POSITION_DRILL_TEST_URL||"http://127.0.0.1:8765/";
 const api="https://position-drill-sync.nobusukeyanagi-backgammon.workers.dev";
 const sessions=new Map(),events=new Map(),generations=new Map();
@@ -102,9 +101,12 @@ async function main(){
     console.log("Cloud test: guest isolation and first sign-in");
     await accountMenu(p);
     await p.getByRole("button",{name:"Sign in with Google",exact:true}).waitFor({state:"visible"});
-    assert.equal(await p.locator("#cloud-study > :last-child").textContent(),"Privacy Policy");
+    assert.equal(await p.locator("#cloud-study > :last-child").textContent(),"Privacy Policy & Terms of Use");
+    assert.equal(await p.locator("#history-export, #history-restore, #history-backup-file").count(),0);
     const policy=await p.request.get(base+"privacy.html");assert.equal(policy.status(),200);
-    assert.ok((await policy.text()).includes("Delete cloud history"));
+    const policyText=await policy.text();
+    assert.ok(policyText.includes("Delete cloud history")&&policyText.includes('id="terms"'));
+    assert.ok(!policyText.includes("Export history")&&!policyText.includes("Restore history"));
     assert.equal(a.getGISRequests(),1);
     assert.equal(await p.locator("#cloud-account").count(),0);
     assert.equal(await p.locator("#cloud-signin").count(),0);
@@ -192,16 +194,6 @@ async function main(){
     await p.waitForFunction(()=>!cloudSwitching);
     await sync(p);
     assert.deepEqual(await total(p),{correct:2,wrong:1});
-    console.log("Cloud test: portable history and restore guard");
-    const downloadPromise=p.waitForEvent("download");
-    await p.locator("#history-export").click();
-    const downloaded=await downloadPromise;
-    const backup=JSON.parse(await fs.readFile(await downloaded.path(),"utf8"));
-    await p.waitForFunction(()=>!cloudSwitching);
-    assert.equal(backup.source,"cloud");
-    assert.equal(Object.values(backup.progress).reduce((n,r)=>n+r.correct,0),2);
-    assert.ok(!JSON.stringify(backup).includes(await p.evaluate(()=>cloudAccount.token)));
-    assert.equal(await p.evaluate(async b=>{try{await restoreHistoryBackup(b);return false;}catch{return true;}},backup),true,"nonempty cloud restore rejected");
     console.log("Cloud test: deletion, session revocation and safe reauthentication");
     await p.locator("#cloud-delete").click();
     await p.waitForFunction(()=>!!cloudDeleteIntent);
@@ -221,14 +213,6 @@ async function main(){
     await login(p,"alice");
     assert.deepEqual(await total(p),{correct:0,wrong:0},"initiating device is also reset");
     assert.equal(events.get("222").length,1,"other account untouched");
-    await p.waitForFunction(()=>!cloudBusy&&!cloudSwitching);
-    await accountMenu(p);
-    await p.locator("#history-backup-file").setInputFiles({name:"history.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(backup))});
-    await p.waitForFunction(()=>!cloudSwitching&&cachedTotalRecord().correct===2);
-    await sync(p);
-    assert.deepEqual(await total(p),{correct:2,wrong:1},"empty cloud backup restored");
-    await sync(q);
-    assert.deepEqual(await total(q),{correct:2,wrong:1},"restored history synchronized");
     assert.deepEqual([...a.errors,...b.errors],[]);
     console.log("Cloud browser tests passed: independent devices, guest isolation, offline retry, reload, account switching and repeat import (mock API/Google).");
     await a.context.close();await b.context.close();

@@ -317,9 +317,3 @@ main { padding-top: 0; }
 .menu-selector .selector-label-full,
 .menu-selector .selector-label-short { line-height: var(--font-md); max-width: 100%; }
 .menu-selector .selector-caption { color: var(--gray); font-size: var(--font-xs); font-weight: 600; line-height: 1; }
-
-/* Keep full decision labels readable even on 320px-wide phones. */
-@media (max-width: 360px) {
-  .menu-selector .selector-label-full,
-  .menu-selector .selector-label-short { font-size: 14px; }
-}

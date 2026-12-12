@@ -31,10 +31,13 @@ def monitor():
         content, _ = get(PAGES + asset + "?v=" + digest[:16])
         if hashlib.sha256(content).hexdigest() != digest or (asset + "?v=" + digest[:16]).encode() not in page:
             raise RuntimeError(f"Mixed Pages deployment: {asset}")
-    for legal in ("privacy.html", "terms.html"):
-        get(PAGES + legal)
-        if f'href="{legal}"'.encode() not in page:
-            raise RuntimeError(f"Missing link {legal}")
+    policy, _ = get(PAGES + "privacy.html")
+    get(PAGES + "terms.html")
+    # Accept the immediately preceding release during the Pages rollout.
+    if b'href="privacy.html"' not in page:
+        raise RuntimeError("Missing privacy link")
+    if b'id="terms"' not in policy and b'href="terms.html"' not in page:
+        raise RuntimeError("Missing terms of use")
     health = json.loads(get(API + "/health")[0])
     db = json.loads(get(API + "/health/db")[0])
     if health.get("apiVersion") != release["apiVersion"] or db.get("schema") != release["schema"] or db.get("status") != "ok":

@@ -115,9 +115,7 @@ These are deterministic structural heuristics, not definitive strategic intent. 
 
 Guest data is stored in IndexedDB with a compatible localStorage mirror. Google sign-in is optional. Signed-in accounts use isolated D1 event history plus an account-specific local aggregate and durable outbox. No automatic guest import. Sync batches contain up to 32 immutable events; repeated IDs are idempotent. Unsent answers are retained through outages. Empty background tabs do not poll. Account deletion requires typing DELETE and fresh Google authentication, revokes all sessions, and changes the generation on subsequent login.
 
-Study days use the answering device's local date with a 04:00 boundary. Across time zones, the same instant may have different study-day labels. Total is computed from unique stable keys in the current published dataset; removed positions' records are retained in storage and JSON backups and reappear if the same key returns. Settings and filters remain device-local.
-
-Export history saves portable versioned JSON without session tokens or Google IDs. It includes current cached counts and valid pending answers. Device restore keeps per-position maximum counts and latest daily record; cloud restore is restricted to an empty synchronized account and retains all exported daily totals. Do not restore overlapping aggregate history into a populated cloud account. Backups are private files, not repository assets.
+Study days use the answering device's local date with a 04:00 boundary. Across time zones, the same instant may have different study-day labels. Total is computed from unique stable keys in the current published dataset; removed positions' records are retained in storage and reappear if the same key returns. Settings and filters remain device-local.
 
 ## Build and release
 
@@ -138,7 +136,6 @@ Export history saves portable versioned JSON without session tokens or Google ID
 | core / storage / records | Constants, browser durability, stable keys and totals |
 | cloud-study / cloud-sync | Account snapshot validation and outbox; transport and retries |
 | cloud-auth / cloud-menu | Identity, erasure, session and menu lifecycle |
-| history-backup | Portable export and safe restore |
 | filters / similarity | Primary type classification, filters and ranking |
 | boards / analysis / drill | Diagram loading, analysis and judging |
 | controls / data / startup | Selectors, network/cache recovery, initialization |
@@ -149,6 +146,6 @@ Export history saves portable versioned JSON without session tokens or Google ID
 - [Cloud operations and recovery](docs/CLOUD-OPERATIONS.md)
 - [API and D1 contract](docs/API.md)
 - [Fixed final 43-item checklist](docs/FINAL-43.md)
-- [Privacy Policy](https://yanagibackgammon.github.io/position-drill/privacy.html) and [Terms of Use](https://yanagibackgammon.github.io/position-drill/terms.html)
+- [Privacy Policy & Terms of Use](https://yanagibackgammon.github.io/position-drill/privacy.html)
 
 Preserve current UI design, decision semantics, storage keys and dataset compatibility. Features 44–50 are explicitly deferred. Do not commit generated output, credentials, backups, or source files without publication rights. Source filenames and opponent names remain public under the existing `anonymizeOpponents: false` configuration; an owner rights review is necessary. Keep the vendored reader's license. No paid-plan change, domain migration or live account deletion is part of maintenance.

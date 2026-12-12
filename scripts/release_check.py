@@ -67,9 +67,12 @@ def verify_release(dist: Path) -> dict[str, Any]:
     for name in ("app.js", "styles.css"):
         if release["assets"].get(name) != hashlib.sha256((dist / name).read_bytes()).hexdigest():
             raise RuntimeError(f"Release metadata hash mismatch: {name}")
-    for page in ("privacy.html", "terms.html"):
-        if f'href="{page}"' not in html or 'href="legal.css"' not in (dist / page).read_text():
-            raise RuntimeError(f"Missing legal page link: {page}")
+    policy = (dist / "privacy.html").read_text()
+    legacy_terms = (dist / "terms.html").read_text()
+    if ('href="privacy.html"' not in html or 'href="terms.html"' in html
+            or 'href="legal.css"' not in policy or 'id="terms"' not in policy
+            or 'href="privacy.html#terms"' not in legacy_terms):
+        raise RuntimeError("Missing combined legal page or legacy terms redirect")
     if "__CSS_VERSION__" in html or "__JS_VERSION__" in html:
         raise RuntimeError("Unresolved asset version")
     metrics = {"files": len(files), "siteBytes": size, "positions": manifest["positionCount"], "gzipBytes": {}}
