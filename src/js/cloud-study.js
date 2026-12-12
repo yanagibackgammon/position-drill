@@ -7,7 +7,7 @@ const CLOUD_BATCH = 32;
 const CLOUD_POLL_MS = 60000;
 const CLOUD_FLUSH_MS = 5000;
 let cloudAccount = null, cloudSnapshot = null, cloudSwitching = false;
-let cloudTimer = null, cloudBusy = null, cloudRetry = 0, cloudGooglePromise = null;
+let cloudTimer = null, cloudDueAt = 0, cloudBusy = null, cloudRetry = 0, cloudGooglePromise = null;
 let cloudPilot = false, cloudNotice = "";
 
 function cloudStoreKey(userId) { return "position-drill-cloud-records-v1:"+userId; }
@@ -174,13 +174,19 @@ async function cloudRequest(path,{method="GET",body,account}={}){
 }
 function cloudSchedule(delay=CLOUD_POLL_MS){
   if(!cloudAccount||cloudAccount.needsLogin)return;
+  const due=Date.now()+delay;
+  // Continuous answering must not postpone an already scheduled flush.
+  if(cloudTimer!==null&&cloudDueAt<=due)return;
   if(cloudTimer!==null)window.clearTimeout(cloudTimer);
-  cloudTimer=window.setTimeout(()=>{cloudTimer=null;void cloudSync();},delay);
+  cloudDueAt=due;
+  cloudTimer=window.setTimeout(()=>{cloudTimer=null;cloudDueAt=0;void cloudSync();},delay);
 }
 async function cloudSync(){
   const account=cloudAccount;
-  if(!account||cloudSwitching||account.needsLogin||cloudBusy)return;
+  if(!account||account.needsLogin)return;
+  if(cloudSwitching||cloudBusy){cloudSchedule(1000);return;}
   if(window.navigator?.onLine===false){cloudNotice="Offline — answers saved on this device.";cloudRender();cloudSchedule(CLOUD_POLL_MS);return;}
+  if(cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
   cloudBusy=account;
   cloudNotice="Syncing…";cloudRender();
   let delay=CLOUD_POLL_MS;
@@ -253,11 +259,12 @@ async function cloudLogout(){
   const account=cloudAccount;
   if(cloudSnapshot?.pending.length&&!window.confirm("Unsynced answers will remain on this browser. Sign in to the same Google account later to sync them. Sign out?"))return;
   cloudSwitching=true;cloudRender();
-  if(cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;}
+  if(cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
   try{
     // Read original guest data, never the current account view.
     const [progress,daily]=await Promise.all([loadProgress(),loadDaily()]);
     cloudAccount=null;cloudSnapshot=null;cloudSaveSession(null);
+    document.getElementById("cloud-google-button")?.replaceChildren();
     state.progress=progress;state.daily=daily;totalCache=null;
     resetCurrentSelection();renderCurrent();
     cloudNotice="Signed out. Device-only history is active.";
