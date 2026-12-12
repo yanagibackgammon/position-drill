@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC_ROOT = frozenset({"index.html", "privacy.html", "app.js", "styles.css", "favicon.ico",
+PUBLIC_ROOT = frozenset({"index.html", "privacy.html", "terms.html", "legal.css", "release.json", "app.js", "styles.css", "favicon.ico",
     "favicon-16x16.png", "favicon-32x32.png", "apple-touch-icon.png", ".nojekyll"})
 PUBLIC_DATA = frozenset({"data/index.json", "data/index-v2.json", "data/positions.json", "data/manifest.json"})
 ASSET_PATH = re.compile(r"assets/(boards|boards-quiz|boards-moves)/[0-9a-f]{32}\.svg\Z")
@@ -61,6 +61,15 @@ def verify_release(dist: Path) -> dict[str, Any]:
         digest = hashlib.sha256((dist / name).read_bytes()).hexdigest()[:16]
         if f'{name}?v={digest}' not in html:
             raise RuntimeError(f"Invalid asset version: {name}")
+    release = json.loads((dist / "release.json").read_text())
+    if not re.fullmatch(r"[0-9a-f]{40}", release.get("revision", "")) or release.get("apiVersion") != 1 or release.get("schema") != 3:
+        raise RuntimeError("Invalid release metadata")
+    for name in ("app.js", "styles.css"):
+        if release["assets"].get(name) != hashlib.sha256((dist / name).read_bytes()).hexdigest():
+            raise RuntimeError(f"Release metadata hash mismatch: {name}")
+    for page in ("privacy.html", "terms.html"):
+        if f'href="{page}"' not in html or 'href="legal.css"' not in (dist / page).read_text():
+            raise RuntimeError(f"Missing legal page link: {page}")
     if "__CSS_VERSION__" in html or "__JS_VERSION__" in html:
         raise RuntimeError("Unresolved asset version")
     metrics = {"files": len(files), "siteBytes": size, "positions": manifest["positionCount"], "gzipBytes": {}}

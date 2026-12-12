@@ -1,0 +1,122 @@
+// Google identity, app sessions, sign-out and erasure.
+function cloudSessionShape(v){
+  return cloudMap(v)&&typeof v.userId==="string"&&/^[0-9]{1,255}$/.test(v.userId)&&
+    typeof v.token==="string"&&/^[0-9a-f]{64}$/.test(v.token)&&Number.isSafeInteger(v.expiresAt)&&
+    (v.generation===undefined||v.generation==="legacy"||/^[0-9a-f-]{36}$/.test(v.generation));
+}
+// The server has already verified this exact Google ID token. The browser
+// reads its picture claim only for presentation; it never derives identity
+// or authorization from an unverified token. No image URL is stored in D1.
+function cloudSafePicture(value){
+  if(typeof value!=="string"||value.length>2048)return "";
+  try{
+    const u=new URL(value);
+    if(u.protocol!=="https:"||u.username||u.password||u.port||u.hash||
+      !/^lh[0-9]+\.googleusercontent\.com$/.test(u.hostname))return "";
+    return u.href;
+  }catch{return "";}
+}
+function cloudCredentialPicture(credential,userId){
+  try{
+    const part=credential.split(".")[1];
+    if(!part||part.length>12000||!(/^[A-Za-z0-9_-]+$/.test(part)))return "";
+    const bytes=Uint8Array.from(atob(part.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+    const payload=JSON.parse(new TextDecoder().decode(bytes));
+    return payload.sub===userId?cloudSafePicture(payload.picture):"";
+  }catch{return "";}
+}
+function cloudSaveSession(account){
+  try{
+    if(account)sessionStorage.setItem(CLOUD_SESSION_KEY,JSON.stringify({userId:account.userId,token:account.token,expiresAt:account.expiresAt,generation:account.generation,picture:cloudSafePicture(account.picture)}));
+    else sessionStorage.removeItem(CLOUD_SESSION_KEY);
+  }catch{}
+}
+function cloudLoadSession(){
+  try{const value=JSON.parse(sessionStorage.getItem(CLOUD_SESSION_KEY)||"null");return cloudSessionShape(value)?{...value,picture:cloudSafePicture(value.picture)}:null;}catch{return null;}
+}
+async function cloudSignIn(credential,nonce){
+  if(cloudSwitching||judging||typeof credential!=="string")return;
+  const previous=cloudAccount,intent=cloudDeleteIntent;
+  let eraseAfterLogin=false;
+  cloudSwitching=true;cloudNotice="Signing in…";cloudRender();
+  try{
+    const result=await cloudRequest("/v1/session",{method:"POST",body:{credential,...(nonce?{nonce}:{})}});
+    if(!cloudSessionShape(result))throw Error("Invalid session response");
+    // A reauthentication must not silently move this account's local answers.
+    if(cloudAccount&&cloudAccount.userId!==result.userId){
+      try{await cloudRequest("/v1/session",{method:"DELETE",account:result});}catch{}
+      throw Error("Use the same account or sign out first");
+    }
+    const picture=cloudCredentialPicture(credential,result.userId)||cloudSafePicture(cloudAccount?.picture);
+    await cloudActivate({...result,picture,verified:true,needsLogin:false});
+    if(previous&&previous.token!==result.token)try{await cloudRequest("/v1/session",{method:"DELETE",account:previous});}catch{}
+    eraseAfterLogin=!!(intent&&cloudDeleteIntent===intent&&intent.until>Date.now()&&result.nonceVerified===true&&
+      result.userId===intent.userId&&cloudGeneration(result)===intent.generation);
+    if(intent&&!eraseAfterLogin)cloudNotice="Deletion canceled. The account or authentication version changed.";
+  }catch(error){
+    cloudNotice=error.status===426?"Reload this page to sign in.":"Sign-in failed. Check your connection and Google account, then try again.";
+  }finally{
+    cloudDeleteIntent=null;
+    document.getElementById("cloud-google-button")?.replaceChildren();
+    cloudSwitching=false;cloudRender();
+    if(eraseAfterLogin)await cloudExecuteDelete();
+    else if(cloudAccount)cloudSchedule(0);
+  }
+}
+async function cloudLogout(){
+  if(!cloudAccount||cloudSwitching||judging)return;
+  const account=cloudAccount;
+  cloudDeleteIntent=null;
+  if(cloudSnapshot?.pending.length&&!window.confirm("Unsynced answers will remain on this browser. Sign in to the same Google account later to sync them. Sign out?"))return;
+  cloudSwitching=true;cloudRender();
+  if(cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
+  try{
+    // Read original guest data, never the current account view.
+    const [progress,daily]=await Promise.all([loadProgress(),loadDaily()]);
+    cloudAccount=null;cloudSnapshot=null;cloudSaveSession(null);
+    document.getElementById("cloud-google-button")?.replaceChildren();
+    state.progress=progress;state.daily=daily;totalCache=null;
+    resetCurrentSelection();renderCurrent();
+    cloudNotice="Signed out. Device-only history is active.";
+    try{await cloudRequest("/v1/session",{method:"DELETE",account});}
+    catch{cloudNotice="Signed out on this device. Server session could not be revoked.";}
+  }catch{cloudNotice="Could not switch history. Try again.";}
+  finally{cloudSwitching=false;cloudRender();}
+}
+async function cloudDeleteHistory(){
+  const account=cloudAccount;
+  if(!account||!account.generation||account.needsLogin||cloudSwitching||judging)return;
+  if(window.prompt("Permanently delete all cloud study history for this Google account, including unsynced answers on this browser? This signs out all devices. Device-only history is unchanged. Type DELETE to confirm.")!=="DELETE")return;
+  cloudDeleteIntent={userId:account.userId,generation:cloudGeneration(account),until:Date.now()+300000};
+  cloudNotice="Sign in with the same Google account to confirm deletion.";
+  document.getElementById("cloud-google-button")?.replaceChildren();
+  cloudRender();
+}
+async function cloudExecuteDelete(){
+  const account=cloudAccount;
+  if(!account||account.nonceVerified!==true||cloudSwitching)return;
+  cloudSwitching=true;cloudRender();
+  if(cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
+  try{
+    const [progress,daily]=await Promise.all([loadProgress(),loadDaily()]);
+    await cloudRequest("/v1/account",{method:"DELETE",account});
+    // The remote deletion is committed. Never report it as failed merely
+    // because clearing this browser's copy encounters a storage error.
+    const key=cloudStoreKey(account.userId);
+    const cleared=await updateLocalDB([key],values=>{
+      const previous=cloudValidatedSnapshot(values.get(key));
+      if((previous.generation||"legacy")!==cloudGeneration(account))return {writes:[],result:true};
+      const next=blankCloudSnapshot("deleted");next.revision=previous.revision+1;
+      return {writes:[[key,next]],result:true};
+    });
+    cloudAccount=null;cloudSnapshot=null;cloudSaveSession(null);
+    try{localStorage.setItem(CLOUD_CHANGE_KEY,crypto.randomUUID());}catch{}
+    document.getElementById("cloud-google-button")?.replaceChildren();
+    state.progress=progress;state.daily=daily;totalCache=null;
+    resetCurrentSelection();renderCurrent();
+    cloudNotice=cleared.ok?"Cloud history deleted.":"Cloud history deleted. Clear this site's browser data to remove the remaining local copy.";
+  }catch(error){
+    if(error.status===401)account.needsLogin=true;
+    cloudNotice="Deletion could not be confirmed. Sign in again to verify before retrying.";
+  }finally{cloudSwitching=false;cloudRender();if(cloudAccount===account)cloudSchedule(0);}
+}

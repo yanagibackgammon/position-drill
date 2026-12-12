@@ -105,7 +105,7 @@ async function sync(req,env) {
   // Old pages omit the anchor. New pages always attach their last confirmed
   // event ID; a rolled-back database must never silently accept stale cursors.
   const anchor=data.anchor??null;
-  if(anchor!==null&&(!EVENT_ID.test(anchor)||cursor===0))fail(400,"invalid_anchor");
+  if(anchor!==null&&(typeof anchor!=="string"||!EVENT_ID.test(anchor)||cursor===0))fail(400,"invalid_anchor");
   // Check the session inside the write transaction, not just before it:
   // account erasure or logout may have revoked it concurrently.
   const statements=[env.DB.prepare("SELECT user_id FROM sessions WHERE token_hash=? AND user_id=? AND expires_at>?").bind(auth.hash,auth.userId,now)];
@@ -146,6 +146,7 @@ export function createHandler(verify=verifyGoogleClaims) {
     if(path==="/health/db"&&req.method==="GET"){
       if(origin&&!allowed)return response(null,403,{error:"origin_denied"});
       try{
+        if(env.SYNC_MAINTENANCE==="true")return response(allowed,503,{status:"maintenance"});
         // Read only schema metadata, never account rows.
         const row=await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('sessions','study_events','account_generations','credential_uses')").bind().first();
         if(row?.n!==4)throw Error("Schema unavailable");
@@ -161,6 +162,9 @@ export function createHandler(verify=verifyGoogleClaims) {
       "Access-Control-Max-Age":"600","Vary":"Origin"
     }});
     try{
+      if(env.SYNC_MAINTENANCE==="true")fail(503,"maintenance");
+      const source=req.headers.get("CF-Connecting-IP");
+      if(source&&env.REQUEST_LIMIT&&!(await env.REQUEST_LIMIT.limit({key:source})).success)fail(429,"rate_limited");
       if(path==="/v1/session"&&req.method==="POST"){
         // Bound authentication abuse before fetching Google keys. IP is used
         // only as a transient Cloudflare limiter key, never persisted in D1.
@@ -231,6 +235,7 @@ export function createHandler(verify=verifyGoogleClaims) {
       return response(allowed,503,{error:"temporarily_unavailable"});
     }
   },async scheduled(_event,env){
+    if(env.SYNC_MAINTENANCE==="true")return;
     const now=nowSeconds();
     // Bounded cleanup preserves D1 free-tier write/query budgets.
     await env.DB.batch([

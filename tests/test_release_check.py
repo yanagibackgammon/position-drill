@@ -49,6 +49,8 @@ class ReleaseTests(unittest.TestCase):
     def test_public_allowlist_rejects_private_inputs_and_test_files(self):
         for name in ("positions/private.xgp", "imports/private.xgp", "config.json", ".build-cache/boards.sqlite3", "scripts/build.py", "vendor/xgread/models.py", "src/js/core.js", "guide.html", "assets/boards/../private.svg"):
             self.assertFalse(allowed_public_path(name), name)
+        for name in ("privacy.html", "terms.html", "legal.css", "release.json"):
+            self.assertTrue(allowed_public_path(name))
         self.assertTrue(allowed_public_path("data/index-v2.json"))
         self.assertTrue(allowed_public_path("assets/boards/" + "a"*32 + ".svg"))
 

@@ -5,12 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Privacy Policy | POSITION DRILL</title>
-<style>
-:root{color-scheme:dark;font-family:Arial,sans-serif;background:#000;color:#fff}
-body{max-width:680px;margin:0 auto;padding:24px 18px 40px;line-height:1.65;font-size:15px}
-h1{font-size:27px;border-bottom:1px solid #B7924B;padding-bottom:12px}h2{font-size:19px;margin-top:24px}
-a{color:#CFCFCF}p{margin:8px 0}small{color:#CFCFCF}
-</style>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="legal.css">
 </head>
 <body>
 <a href="./">POSITION DRILL</a>
@@ -19,14 +15,14 @@ a{color:#CFCFCF}p{margin:8px 0}small{color:#CFCFCF}
 <h2>Device-only use</h2>
 <p>You can study without signing in. Study records and settings are saved in your browser's local storage and IndexedDB. Existing device-only records are not uploaded merely by signing in; they are copied only if you explicitly choose Import device history.</p>
 <h2>Google sign-in and cloud synchronization</h2>
-<p>Google Identity Services loads when you open the account menu. If you sign in, Position Drill verifies your Google ID token and uses the Google account identifier to keep your records separate from other accounts. Cloudflare Workers and D1 store that identifier, hashed app session tokens, account-generation identifiers, position identifiers, correct and incorrect answer counts, and study dates. This is used to authenticate you, synchronize study history and prevent duplicate records. Position Drill does not store your Google password, email address, name, or Google access or refresh tokens in D1. Your profile image URL and app session token may be stored in your browser's session storage; account records and pending answers are stored in IndexedDB. Profile images are loaded from Google.</p>
+<p>Google Identity Services loads when you open the account menu. If you sign in, Position Drill verifies your Google ID token and uses the Google account identifier to keep your records separate from other accounts. Cloudflare Workers and D1 store that identifier, hashed app session tokens, short-lived credential proof hashes, account-generation identifiers, position identifiers, correct and incorrect answer counts, and study dates. This is used to authenticate you, synchronize study history and prevent duplicate records. Position Drill does not store your Google password, email address, name, or Google access or refresh tokens in D1. Your profile image URL and app session token may be stored in your browser's session storage; account records and pending answers are stored in IndexedDB. Profile images are loaded from Google.</p>
 <p>Device-only history is copied to your account only if you choose Import device history. Signing out does not delete cloud records. Unsynced records can remain in your browser and sync after you sign in again.</p>
 <h2>Service providers</h2>
 <p>Position Drill is hosted on GitHub Pages, uses Google for sign-in and Cloudflare for cloud storage and synchronization. These providers may process technical information such as IP addresses, browser details and service logs under their own policies. Cloudflare's rate limiter may use transient network or account identifiers to prevent abuse. Position Drill does not sell study records or use them for advertising.</p>
 <p><a href="https://policies.google.com/privacy" rel="noopener noreferrer">Google Privacy Policy</a> · <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener noreferrer">Cloudflare Privacy Policy</a> · <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener noreferrer">GitHub Privacy Statement</a></p>
 <h2>Retention and deletion</h2>
-<p>Cloud study history is retained to provide ongoing synchronization until deleted. App sessions expire after 30 days; expired session rows may remain until cleanup. To delete your account's cloud history, sign in, open the menu and select Delete cloud history, then confirm. This deletes the active cloud records and revokes the account's sessions. A provider's backup or security log retention may apply. Other devices may retain local copies until they reconnect and sign in again. To remove local copies, clear this site's browser data on those devices. Device-only records are not erased by cloud deletion.</p>
+<p>Cloud study history is retained to provide ongoing synchronization until deleted. App sessions expire after 30 days. Expired session rows and short-lived credential proof hashes are removed by scheduled cleanup. Study days use the answering device's local time with a 4:00 a.m. boundary. An exported JSON backup contains study counts, including locally pending answers, but no sign-in tokens; store it privately. Restoring into cloud storage requires an empty, synchronized account. Device-only restore retains the greater per-position counts and the latest daily record. To delete your account's cloud history, sign in, open the menu and select Delete cloud history, type DELETE, and sign in again with the same Google account. This deletes the active cloud records and revokes the account's sessions. A provider's backup or security log retention may apply. Other devices may retain local copies until they reconnect and sign in again. To remove local copies, clear this site's browser data on those devices. Device-only records are not erased by cloud deletion.</p>
 <h2>Contact</h2>
-<p>For privacy questions or help with data deletion, contact the operator via <a href="https://yanagibackgammon.github.io/" rel="noopener noreferrer">YANAGI Backgammon</a>.</p>
+<p>For privacy questions or help with data deletion, contact the operator <a href="https://x.com/saelbo879" rel="noopener noreferrer">YANAGI Backgammon on X</a> or use the contact channels on <a href="https://yanagibackgammon.github.io/" rel="noopener noreferrer">the operator's website</a>. Do not send authentication tokens or private study records in public posts. See also the <a href="terms.html">Terms of Use</a>.</p>
 </body>
 </html>

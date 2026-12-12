@@ -1367,6 +1367,8 @@ def build() -> None:
     public_files = (
         "index.html",
         "privacy.html",
+        "terms.html",
+        "legal.css",
         "favicon.ico",
         "favicon-16x16.png",
         "favicon-32x32.png",
@@ -1387,6 +1389,13 @@ def build() -> None:
         version = hashlib.sha256((DIST_DIR / filename).read_bytes()).hexdigest()[:16]
         index_html = index_html.replace(marker, version)
     index_path.write_text(index_html, encoding="utf-8")
+    revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    release_info = {"revision": revision, "apiVersion": 1, "schema": 3,
+                    "requiredFeatures": ["account-erasure", "generation-bound-sync", "nonce-replay-protection",
+                                         "fresh-erasure-auth", "cursor-anchor", "db-health"],
+                    "assets": {name: hashlib.sha256((DIST_DIR / name).read_bytes()).hexdigest()
+                               for name in ("app.js", "styles.css")}}
+    (DIST_DIR / "release.json").write_text(json.dumps(release_info, sort_keys=True), encoding="utf-8")
 
     BOARD_DIR.mkdir(parents=True, exist_ok=True)
     DATA_DIR.mkdir(parents=True, exist_ok=True)

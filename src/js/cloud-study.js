@@ -31,8 +31,18 @@ function cloudSnapshotForAccount(raw,account){
 async function cloudPrepareGeneration(account){
   const key=cloudStoreKey(account.userId);
   const result=await updateLocalDB([key],values=>{
-    const raw=values.get(key),previous=cloudValidatedSnapshot(raw);
+    const raw=values.get(key);
     const generation=cloudGeneration(account);
+    let previous;
+    try{previous=cloudValidatedSnapshot(raw);}catch{
+      // Confirmed aggregates can be replayed from the server. Do not discard
+      // an invalid pending queue, and do not reuse a deleted generation.
+      if(!raw||!Array.isArray(raw.pending)||!raw.pending.every(cloudValidEvent)||(raw.generation||"legacy")!==generation)throw Error("Local history needs recovery");
+      const repaired=blankCloudSnapshot(generation);
+      repaired.pending=raw.pending.slice();
+      repaired.revision=Number.isSafeInteger(raw.revision)&&raw.revision>=0&&raw.revision<Number.MAX_SAFE_INTEGER?raw.revision+1:1;
+      return {writes:[[key,repaired]],result:repaired};
+    }
     if((previous.generation||"legacy")===generation)return {writes:[],result:previous};
     if(raw&&!account.generation)throw Error("Server version mismatch");
     const snapshot=blankCloudSnapshot(generation);
@@ -58,11 +68,17 @@ function cloudValidEvent(e) {
     e.kind==="legacy-progress"?cloudValidKey(e.positionKey)&&e.day==="":
     e.kind==="legacy-daily"&&e.positionKey===""&&cloudValidDay(e.day);
 }
+function cloudValidAggregateMap(value,keyCheck){
+  return cloudMap(value)&&Object.entries(value).every(([key,r])=>keyCheck(key)&&cloudMap(r)&&
+    Number.isSafeInteger(r.correct)&&r.correct>=0&&Number.isSafeInteger(r.wrong)&&r.wrong>=0);
+}
 function cloudValidatedSnapshot(raw) {
   if(raw===undefined||raw===null)return blankCloudSnapshot();
   if(raw.format!==1||!Number.isSafeInteger(raw.revision)||raw.revision<0||
       !Number.isSafeInteger(raw.cursor)||raw.cursor<0||
-      !["base","answers","baseDaily","answersDaily"].every(k=>cloudMap(raw[k]))||
+      !["base","answers"].every(k=>cloudValidAggregateMap(raw[k],cloudValidKey))||
+      !["baseDaily","answersDaily"].every(k=>cloudValidAggregateMap(raw[k],cloudValidDay))||
+      (raw.anchor!=null&&!/^[0-9a-f-]{36}$/.test(raw.anchor))||
       !Array.isArray(raw.pending)||!raw.pending.every(cloudValidEvent))throw Error("Invalid local account data");
   return raw;
 }
@@ -200,223 +216,6 @@ async function cloudPersistAnswer(position,result){
   cloudSchedule(CLOUD_FLUSH_MS);
   return true;
 }
-function cloudSessionShape(v){
-  return cloudMap(v)&&typeof v.userId==="string"&&/^[0-9]{1,255}$/.test(v.userId)&&
-    typeof v.token==="string"&&/^[0-9a-f]{64}$/.test(v.token)&&Number.isSafeInteger(v.expiresAt)&&
-    (v.generation===undefined||v.generation==="legacy"||/^[0-9a-f-]{36}$/.test(v.generation));
-}
-// The server has already verified this exact Google ID token. The browser
-// reads its picture claim only for presentation; it never derives identity
-// or authorization from an unverified token. No image URL is stored in D1.
-function cloudSafePicture(value){
-  if(typeof value!=="string"||value.length>2048)return "";
-  try{
-    const u=new URL(value);
-    if(u.protocol!=="https:"||u.username||u.password||u.port||u.hash||
-      !/^lh[0-9]+\.googleusercontent\.com$/.test(u.hostname))return "";
-    return u.href;
-  }catch{return "";}
-}
-function cloudCredentialPicture(credential,userId){
-  try{
-    const part=credential.split(".")[1];
-    if(!part||part.length>12000||!(/^[A-Za-z0-9_-]+$/.test(part)))return "";
-    const bytes=Uint8Array.from(atob(part.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
-    const payload=JSON.parse(new TextDecoder().decode(bytes));
-    return payload.sub===userId?cloudSafePicture(payload.picture):"";
-  }catch{return "";}
-}
-function cloudSaveSession(account){
-  try{
-    if(account)sessionStorage.setItem(CLOUD_SESSION_KEY,JSON.stringify({userId:account.userId,token:account.token,expiresAt:account.expiresAt,generation:account.generation,picture:cloudSafePicture(account.picture)}));
-    else sessionStorage.removeItem(CLOUD_SESSION_KEY);
-  }catch{}
-}
-function cloudLoadSession(){
-  try{const value=JSON.parse(sessionStorage.getItem(CLOUD_SESSION_KEY)||"null");return cloudSessionShape(value)?{...value,picture:cloudSafePicture(value.picture)}:null;}catch{return null;}
-}
-async function cloudRequest(path,{method="GET",body,account}={}){
-  const controller=new AbortController();
-  const timer=window.setTimeout(()=>controller.abort(),FETCH_TIMEOUT_MS);
-  try{
-    const response=await fetch(CLOUD_API+path,{method,credentials:"omit",cache:"no-store",redirect:"error",
-      headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(account?{Authorization:"Bearer "+account.token}:{})},
-      ...(body!==undefined?{body:JSON.stringify(body)}:{}),signal:controller.signal});
-    if(!response.ok){const error=Error("Sync request failed");error.status=response.status;
-      const retry=Number(response.headers.get("Retry-After"));
-      if(Number.isFinite(retry)&&retry>0)error.retryAfter=Math.min(86400,retry)*1000;
-      try{error.code=(await response.json()).error;}catch{}
-      throw error;}
-    return response.status===204?null:await response.json();
-  }finally{window.clearTimeout(timer);}
-}
-function cloudSchedule(delay=CLOUD_POLL_MS){
-  if(!cloudAccount||cloudAccount.needsLogin||cloudAccount.syncPaused)return;
-  // Idle background tabs do not poll. Keep flushing durable unsent work.
-  if(document.hidden&&!cloudSnapshot?.pending.length)return;
-  const due=Math.max(Date.now()+delay,cloudRetryAfter);
-  // Continuous answering must not postpone an already scheduled flush.
-  if(cloudTimer!==null&&cloudDueAt<=due)return;
-  if(cloudTimer!==null)window.clearTimeout(cloudTimer);
-  cloudDueAt=due;
-  cloudTimer=window.setTimeout(()=>{cloudTimer=null;cloudDueAt=0;void cloudSync();},Math.max(0,due-Date.now()));
-}
-async function cloudSync(){
-  const account=cloudAccount;
-  if(!account||account.needsLogin||account.syncPaused)return;
-  if(document.hidden&&!cloudSnapshot?.pending.length)return;
-  if(cloudSwitching||cloudBusy){cloudSchedule(1000);return;}
-  if(cloudRetryAfter>Date.now()){cloudSchedule(0);return;}
-  if(window.navigator?.onLine===false){cloudNotice="Offline — answers saved on this device.";cloudRender();cloudSchedule(CLOUD_POLL_MS);return;}
-  if(cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
-  cloudBusy=account;
-  cloudNotice="Syncing…";cloudRender();
-  let delay=CLOUD_POLL_MS;
-  try{
-    if(account.expiresAt<=Math.floor(Date.now()/1000)){const e=Error("Expired session");e.status=401;throw e;}
-    if(!account.verified){
-      const remote=await cloudRequest("/v1/session",{account});
-      if(remote?.userId!==account.userId||remote.expiresAt!==account.expiresAt)throw Error("Account mismatch");
-      if((remote.generation||"legacy")!==cloudGeneration(account)){
-        const e=Error("Account changed");e.status=401;throw e;
-      }
-      account.generation=remote.generation;account.verified=true;cloudSaveSession(account);
-    }
-    let more=false;
-    // Limit one flush to four requests, yielding to the UI and free quota.
-    for(let i=0;i<4;i++){
-      if(cloudAccount!==account||cloudSwitching)return;
-      const before=await cloudRead(account);
-      const submitted=before.pending.slice(0,CLOUD_BATCH);
-      const page=await cloudRequest("/v1/sync",{method:"POST",account,body:{cursor:before.cursor,anchor:before.anchor||null,events:submitted,generation:cloudGeneration(account)}});
-      // A read-only poll with no new events should not rewrite IndexedDB,
-      // invalidate caches or notify every other tab.
-      let next;
-      if(!submitted.length&&Array.isArray(page.events)&&!page.events.length&&(!page.previousAnchor||before.anchor)){
-        cloudApplyPage(before,page,before.cursor,submitted);
-        next=before;
-      }else next=await cloudMutate(account,s=>cloudApplyPage(s,page,before.cursor,submitted));
-      cloudPublish(account,next);
-      more=page.hasMore||next.pending.length>0;
-      if(!more)break;
-    }
-    if(cloudAccount!==account)return;
-    cloudRetry=0;cloudRetryAfter=0;
-    cloudNotice=more?"Syncing…":"Synced";
-    delay=more?500:CLOUD_POLL_MS;
-  }catch(error){
-    if(cloudAccount!==account)return;
-    if(error.code==="cursor_diverged"){
-      cloudNotice="Cloud history differs from this device. Export a backup before contacting support. Automatic sync paused.";
-      account.syncPaused=true;
-    }else if(error.status===401||error.code==="account_generation_changed"){
-      account.needsLogin=true;
-      cloudNotice="Session expired — sign in again to sync. Local answers are retained.";
-    }else{
-      cloudNotice=error.status===429?"Sync limit reached — answers saved on this device. Retrying automatically.":"Sync unavailable — answers saved on this device.";
-      delay=Math.min(300000,15000*2**Math.min(cloudRetry++,5));
-      cloudRetryAfter=Date.now()+Math.max(delay,error.retryAfter||0);
-    }
-  }finally{
-    if(cloudBusy===account)cloudBusy=null;
-    if(cloudAccount===account){cloudRender();cloudSchedule(delay);}
-  }
-}
-async function cloudActivate(account){
-  const snapshot=account.verified?await cloudPrepareGeneration(account):await cloudRead(account);
-  cloudAccount=account;
-  cloudSnapshot=null;
-  cloudRetry=0;cloudRetryAfter=0;cloudNotice="Saved account history loaded.";
-  cloudSaveSession(account);
-  cloudPublish(account,snapshot);
-  resetCurrentSelection();renderCurrent();
-}
-async function cloudSignIn(credential,nonce){
-  if(cloudSwitching||judging||typeof credential!=="string")return;
-  const previous=cloudAccount,intent=cloudDeleteIntent;
-  let eraseAfterLogin=false;
-  cloudSwitching=true;cloudNotice="Signing in…";cloudRender();
-  try{
-    const result=await cloudRequest("/v1/session",{method:"POST",body:{credential,...(nonce?{nonce}:{})}});
-    if(!cloudSessionShape(result))throw Error("Invalid session response");
-    // A reauthentication must not silently move this account's local answers.
-    if(cloudAccount&&cloudAccount.userId!==result.userId){
-      try{await cloudRequest("/v1/session",{method:"DELETE",account:result});}catch{}
-      throw Error("Use the same account or sign out first");
-    }
-    const picture=cloudCredentialPicture(credential,result.userId)||cloudSafePicture(cloudAccount?.picture);
-    await cloudActivate({...result,picture,verified:true,needsLogin:false});
-    if(previous&&previous.token!==result.token)try{await cloudRequest("/v1/session",{method:"DELETE",account:previous});}catch{}
-    eraseAfterLogin=!!(intent&&cloudDeleteIntent===intent&&intent.until>Date.now()&&result.nonceVerified===true&&
-      result.userId===intent.userId&&cloudGeneration(result)===intent.generation);
-    if(intent&&!eraseAfterLogin)cloudNotice="Deletion canceled. The account or authentication version changed.";
-  }catch(error){
-    cloudNotice=error.status===426?"Reload this page to sign in.":"Sign-in failed. Check your connection and Google account, then try again.";
-  }finally{
-    cloudDeleteIntent=null;
-    document.getElementById("cloud-google-button")?.replaceChildren();
-    cloudSwitching=false;cloudRender();
-    if(eraseAfterLogin)await cloudExecuteDelete();
-    else if(cloudAccount)cloudSchedule(0);
-  }
-}
-async function cloudLogout(){
-  if(!cloudAccount||cloudSwitching||judging)return;
-  const account=cloudAccount;
-  cloudDeleteIntent=null;
-  if(cloudSnapshot?.pending.length&&!window.confirm("Unsynced answers will remain on this browser. Sign in to the same Google account later to sync them. Sign out?"))return;
-  cloudSwitching=true;cloudRender();
-  if(cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
-  try{
-    // Read original guest data, never the current account view.
-    const [progress,daily]=await Promise.all([loadProgress(),loadDaily()]);
-    cloudAccount=null;cloudSnapshot=null;cloudSaveSession(null);
-    document.getElementById("cloud-google-button")?.replaceChildren();
-    state.progress=progress;state.daily=daily;totalCache=null;
-    resetCurrentSelection();renderCurrent();
-    cloudNotice="Signed out. Device-only history is active.";
-    try{await cloudRequest("/v1/session",{method:"DELETE",account});}
-    catch{cloudNotice="Signed out on this device. Server session could not be revoked.";}
-  }catch{cloudNotice="Could not switch history. Try again.";}
-  finally{cloudSwitching=false;cloudRender();}
-}
-async function cloudDeleteHistory(){
-  const account=cloudAccount;
-  if(!account||!account.generation||account.needsLogin||cloudSwitching||judging)return;
-  if(window.prompt("Permanently delete all cloud study history for this Google account, including unsynced answers on this browser? This signs out all devices. Device-only history is unchanged. Type DELETE to confirm.")!=="DELETE")return;
-  cloudDeleteIntent={userId:account.userId,generation:cloudGeneration(account),until:Date.now()+300000};
-  cloudNotice="Sign in with the same Google account to confirm deletion.";
-  document.getElementById("cloud-google-button")?.replaceChildren();
-  cloudRender();
-}
-async function cloudExecuteDelete(){
-  const account=cloudAccount;
-  if(!account||account.nonceVerified!==true||cloudSwitching)return;
-  cloudSwitching=true;cloudRender();
-  if(cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
-  try{
-    const [progress,daily]=await Promise.all([loadProgress(),loadDaily()]);
-    await cloudRequest("/v1/account",{method:"DELETE",account});
-    // The remote deletion is committed. Never report it as failed merely
-    // because clearing this browser's copy encounters a storage error.
-    const key=cloudStoreKey(account.userId);
-    const cleared=await updateLocalDB([key],values=>{
-      const previous=cloudValidatedSnapshot(values.get(key));
-      if((previous.generation||"legacy")!==cloudGeneration(account))return {writes:[],result:true};
-      const next=blankCloudSnapshot("deleted");next.revision=previous.revision+1;
-      return {writes:[[key,next]],result:true};
-    });
-    cloudAccount=null;cloudSnapshot=null;cloudSaveSession(null);
-    try{localStorage.setItem(CLOUD_CHANGE_KEY,crypto.randomUUID());}catch{}
-    document.getElementById("cloud-google-button")?.replaceChildren();
-    state.progress=progress;state.daily=daily;totalCache=null;
-    resetCurrentSelection();renderCurrent();
-    cloudNotice=cleared.ok?"Cloud history deleted.":"Cloud history deleted. Clear this site's browser data to remove the remaining local copy.";
-  }catch(error){
-    if(error.status===401)account.needsLogin=true;
-    cloudNotice="Deletion could not be confirmed. Sign in again to verify before retrying.";
-  }finally{cloudSwitching=false;cloudRender();if(cloudAccount===account)cloudSchedule(0);}
-}
 function cloudLegacyEvents(progress,daily,snapshot,positions){
   const canonical={};
   // Map any historical IDs onto the existing stable progress keys.
@@ -453,116 +252,10 @@ async function cloudImportGuest(){
     let added=0;
     const snapshot=await cloudMutate(account,s=>{
       const events=cloudLegacyEvents(progress,daily,s,state.positions);
-      added=events.length;s.pending.push(...events);
+      added=events.length;for(const event of events)s.pending.push(event);
     });
     cloudNotice=added?"History copied. Syncing…":"No additional device history to import.";
     cloudPublish(account,snapshot);
   }catch{cloudNotice="Import could not be saved. Your device-only history is unchanged.";}
   finally{cloudSwitching=false;cloudRender();if(cloudAccount===account)cloudSchedule(0);}
-}
-function cloudRenderAvatar(){
-  const avatar=document.getElementById("cloud-menu-avatar"),photo=document.getElementById("cloud-menu-photo");
-  if(!avatar||!photo)return;
-  const signed=!!cloudAccount;
-  avatar.hidden=!signed;
-  elements.sortButton?.classList.toggle("has-account-avatar",signed);
-  const picture=signed?cloudSafePicture(cloudAccount.picture):"";
-  // Avoid reloading the image on every background sync. A failed photo
-  // leaves the generic account silhouette visible until the next sign-in.
-  if(photo.dataset.picture===picture)return;
-  photo.dataset.picture=picture;
-  photo.hidden=true;
-  if(!picture){photo.removeAttribute("src");return;}
-  photo.onload=()=>{if(photo.dataset.picture===picture)photo.hidden=false;};
-  photo.onerror=()=>{if(photo.dataset.picture===picture)photo.hidden=true;};
-  photo.src=picture;
-}
-const CLOUD_QUIET_NOTICES=new Set(["","Synced","Syncing…","Saved account history loaded.",
-  "Signed out. Device-only history is active.","Signing in…"]);
-function cloudRender(){
-  cloudRenderAvatar();
-  const panel=document.getElementById("cloud-study");
-  if(!panel)return;
-  panel.hidden=!cloudEnabled;
-  if(!cloudEnabled)return;
-  const signed=!!cloudAccount;
-  const login=document.getElementById("cloud-google-button"),logout=document.getElementById("cloud-signout"),
-    migrate=document.getElementById("cloud-import"),
-    status=document.getElementById("cloud-status"),erase=document.getElementById("cloud-delete");
-  login.hidden=(signed&&!cloudAccount.needsLogin&&!cloudDeleteIntent)||cloudSwitching;
-  document.getElementById("cloud-cancel-delete").hidden=!cloudDeleteIntent||cloudSwitching;
-  panel.querySelector(".cloud-study-controls").hidden=!signed;
-  logout.hidden=migrate.hidden=!signed;
-  logout.disabled=cloudSwitching;
-  migrate.disabled=cloudSwitching||!!cloudAccount?.needsLogin;
-  erase.hidden=!signed||!cloudAccount.generation;
-  erase.disabled=cloudSwitching||!!cloudAccount?.needsLogin||!!cloudDeleteIntent;
-  document.getElementById("history-export").disabled=cloudSwitching;
-  document.getElementById("history-restore").disabled=cloudSwitching||!!cloudAccount?.needsLogin||!!cloudAccount?.syncPaused;
-  const pending=signed?(cloudSnapshot?.pending.length||0):0;
-  const notice=CLOUD_QUIET_NOTICES.has(cloudNotice)?"":cloudNotice;
-  status.textContent=[notice,pending?pending+" pending":""].filter(Boolean).join(" · ");
-  status.hidden=!status.textContent;
-  if(!login.hidden&&!elements.folderModal.hidden&&!login.childElementCount)void cloudShowGoogle();
-}
-let cloudGoogleRendering=false;
-async function cloudShowGoogle(){
-  if(!cloudEnabled||cloudSwitching||judging||cloudGoogleRendering||elements.folderModal.hidden||
-     (cloudAccount&&!cloudAccount.needsLogin&&!cloudDeleteIntent))return;
-  const target=document.getElementById("cloud-google-button");
-  if(!target||target.childElementCount)return;
-  cloudGoogleRendering=true;
-  try{
-    if(!cloudGooglePromise){
-      cloudGooglePromise=new Promise((resolve,reject)=>{
-        const script=document.createElement("script");
-        script.src="https://accounts.google.com/gsi/client";script.async=true;
-        const timeout=window.setTimeout(()=>{script.remove();reject(Error("Google login timeout"));},12000);
-        script.onload=()=>{window.clearTimeout(timeout);resolve();};
-        script.onerror=()=>{window.clearTimeout(timeout);script.remove();reject(Error("Google login unavailable"));};
-        document.head.appendChild(script);
-      }).catch(error=>{cloudGooglePromise=null;throw error;});
-    }
-    await cloudGooglePromise;
-    if(!window.google?.accounts?.id){cloudGooglePromise=null;throw Error("Google login unavailable");}
-    if(cloudSwitching||elements.folderModal.hidden||(cloudAccount&&!cloudAccount.needsLogin&&!cloudDeleteIntent))return;
-    const nonce=cloudNewNonce();
-    window.google.accounts.id.initialize({client_id:CLOUD_GOOGLE_CLIENT,nonce,callback:r=>void cloudSignIn(r.credential,nonce),
-      auto_select:false,ux_mode:"popup"});
-    target.replaceChildren();
-    window.google.accounts.id.renderButton(target,{theme:"filled_black",size:"large",text:"signin_with",shape:"rectangular"});
-    if(cloudNotice==="Google sign-in could not load. Reopen the menu to retry.")cloudNotice="";
-    cloudRender();
-  }catch{
-    target.replaceChildren();
-    cloudNotice="Google sign-in could not load. Reopen the menu to retry.";
-    cloudRender();
-  }finally{cloudGoogleRendering=false;}
-}
-async function initCloudStudy(){
-  const restored=cloudLoadSession();
-  // Public rollout: preserve guest storage and existing sessions on every URL.
-  // Google Identity Services is still loaded only when the menu is opened.
-  cloudEnabled=true;
-  document.getElementById("cloud-signout").addEventListener("click",cloudLogout);
-  document.getElementById("cloud-import").addEventListener("click",cloudImportGuest);
-  document.getElementById("cloud-delete").addEventListener("click",cloudDeleteHistory);
-  document.getElementById("cloud-cancel-delete").addEventListener("click",cloudCancelDelete);
-  installHistoryBackup();
-  window.addEventListener("online",()=>cloudSchedule(0));
-  window.addEventListener("storage",e=>{if(e.key===CLOUD_CHANGE_KEY)void cloudRefreshLocal();});
-  document.addEventListener("visibilitychange",()=>{
-    if(!document.hidden&&cloudAccount)cloudSchedule(0);
-    else if(!cloudSnapshot?.pending.length&&cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
-  });
-  if(restored){
-    cloudSwitching=true;
-    try{
-      await cloudActivate({...restored,verified:false,needsLogin:restored.expiresAt<=Math.floor(Date.now()/1000)});
-      if(cloudAccount.needsLogin)cloudNotice="Session expired — sign in again to sync.";
-    }catch{cloudSaveSession(null);cloudNotice="Account storage unavailable or changed. Sign in again; guest history is unchanged.";}
-    finally{cloudSwitching=false;}
-    if(cloudAccount)cloudSchedule(0);
-  }
-  cloudRender();
 }

@@ -85,7 +85,7 @@ async function restoreHistoryBackup(raw){
     try{
       const snapshot=await cloudMutate(account,s=>{
         if(s.cursor||s.pending.length||Object.keys(s.base).length||Object.keys(s.answers).length)throw Error("Cloud account not empty");
-        s.pending.push(...historyBackupEvents(backup,s));
+        for(const event of historyBackupEvents(backup,s))s.pending.push(event);
       });
       cloudPublish(account,snapshot);cloudNotice="Backup restored. Syncing…";
     }finally{cloudSwitching=false;cloudRender();cloudSchedule(0);}
