@@ -1226,7 +1226,8 @@ body.folder-modal-open { overflow: hidden; }
 .cloud-study-controls button { min-height: 36px; border: 1px solid var(--line); color: var(--white); background: var(--black); border-radius: 4px; padding: 4px 10px; font-size: var(--font-xs); cursor: pointer; }
 .cloud-study-controls button:hover { background: var(--line); }
 .cloud-study-controls button:disabled { opacity: .55; cursor: default; }
-#cloud-google-button:not(:empty) { margin-top: 8px; max-width: 100%; }
+#cloud-google-button { display: flex; justify-content: center; min-height: 40px; max-width: 100%; }
+.cloud-study-controls:not([hidden]) + #cloud-google-button { margin-top: 8px; }
 .cloud-study p { margin: 6px 0 0; line-height: 1.5; overflow-wrap: anywhere; }
 
 /* A signed-in profile replaces the closed hamburger, not its hit target.

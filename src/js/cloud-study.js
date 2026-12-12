@@ -365,46 +365,58 @@ function cloudRender(){
   panel.hidden=!cloudPilot;
   if(!cloudPilot)return;
   const signed=!!cloudAccount;
-  const login=document.getElementById("cloud-signin"),logout=document.getElementById("cloud-signout"),
+  const login=document.getElementById("cloud-google-button"),logout=document.getElementById("cloud-signout"),
     migrate=document.getElementById("cloud-import"),
     label=document.getElementById("cloud-account"),status=document.getElementById("cloud-status");
-  login.hidden=signed&&!cloudAccount.needsLogin;
-  login.disabled=cloudSwitching;
+  login.hidden=(signed&&!cloudAccount.needsLogin)||cloudSwitching;
+  panel.querySelector(".cloud-study-controls").hidden=!signed;
   logout.hidden=migrate.hidden=!signed;
   logout.disabled=migrate.disabled=cloudSwitching;
-  label.textContent=signed?"Google account •••"+cloudAccount.userId.slice(-6):"Device-only history";
+  label.textContent=signed?"Google account •••"+cloudAccount.userId.slice(-6):"";
   const pending=signed?(cloudSnapshot?.pending.length||0):0;
   const notice=CLOUD_QUIET_NOTICES.has(cloudNotice)?"":cloudNotice;
   status.textContent=[notice,pending?pending+" pending":""].filter(Boolean).join(" · ");
   status.hidden=!status.textContent;
+  if(!login.hidden&&!elements.folderModal.hidden&&!login.childElementCount)void cloudShowGoogle();
 }
+let cloudGoogleRendering=false;
 async function cloudShowGoogle(){
-  if(cloudSwitching||judging)return;
+  if(!cloudPilot||cloudSwitching||judging||cloudGoogleRendering||elements.folderModal.hidden||
+     (cloudAccount&&!cloudAccount.needsLogin))return;
+  const target=document.getElementById("cloud-google-button");
+  if(!target||target.childElementCount)return;
+  cloudGoogleRendering=true;
   try{
     if(!cloudGooglePromise){
       cloudGooglePromise=new Promise((resolve,reject)=>{
         const script=document.createElement("script");
         script.src="https://accounts.google.com/gsi/client";script.async=true;
-        script.onload=()=>resolve();script.onerror=()=>{script.remove();reject(Error("Google login unavailable"));};
+        const timeout=window.setTimeout(()=>{script.remove();reject(Error("Google login timeout"));},12000);
+        script.onload=()=>{window.clearTimeout(timeout);resolve();};
+        script.onerror=()=>{window.clearTimeout(timeout);script.remove();reject(Error("Google login unavailable"));};
         document.head.appendChild(script);
       }).catch(error=>{cloudGooglePromise=null;throw error;});
     }
     await cloudGooglePromise;
-    if(!window.google?.accounts?.id)throw Error("Google login unavailable");
+    if(!window.google?.accounts?.id){cloudGooglePromise=null;throw Error("Google login unavailable");}
+    if(cloudSwitching||elements.folderModal.hidden||(cloudAccount&&!cloudAccount.needsLogin))return;
     window.google.accounts.id.initialize({client_id:CLOUD_GOOGLE_CLIENT,callback:r=>void cloudSignIn(r.credential),
       auto_select:false,ux_mode:"popup"});
-    const target=document.getElementById("cloud-google-button");
     target.replaceChildren();
     window.google.accounts.id.renderButton(target,{theme:"filled_black",size:"large",text:"signin_with",shape:"rectangular"});
-    cloudNotice="Choose a Google account using the button.";cloudRender();
-  }catch{cloudNotice="Google sign-in could not load. Try again.";cloudRender();}
+    if(cloudNotice==="Google sign-in could not load. Reopen the menu to retry.")cloudNotice="";
+    cloudRender();
+  }catch{
+    target.replaceChildren();
+    cloudNotice="Google sign-in could not load. Reopen the menu to retry.";
+    cloudRender();
+  }finally{cloudGoogleRendering=false;}
 }
 async function initCloudStudy(){
   const restored=cloudLoadSession();
-  // Deliberate pilot opt-in; no third-party requests during ordinary guest use.
+  // Deliberate pilot opt-in; load GIS only when the account menu is opened.
   cloudPilot=new URL(window.location.href).searchParams.get("sync")==="1"||!!restored;
   if(!cloudPilot)return;
-  document.getElementById("cloud-signin").addEventListener("click",cloudShowGoogle);
   document.getElementById("cloud-signout").addEventListener("click",cloudLogout);
   document.getElementById("cloud-import").addEventListener("click",cloudImportGuest);
   window.addEventListener("online",()=>cloudSchedule(0));

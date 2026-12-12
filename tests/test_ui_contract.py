@@ -89,7 +89,9 @@ class UIContractTests(unittest.TestCase):
         self.assertNotIn('class="cloud-study-note"', INDEX)
         self.assertIn('id="cloud-menu-photo"', INDEX)
         self.assertIn('referrerpolicy="no-referrer"', INDEX)
-        for key in ("signin", "import", "signout", "google-button", "status"):
+        self.assertNotIn('id="cloud-signin"', INDEX)
+        self.assertNotIn("Device-only history", INDEX)
+        for key in ("import", "signout", "google-button", "status"):
             self.assertEqual(INDEX.count(f'id="cloud-{key}"'), 1)
 
     def test_review_and_position_type_wording(self):

@@ -9,6 +9,11 @@ const credential=who=>["eyJhbGciOiJSUzI1NiJ9",Buffer.from(JSON.stringify({sub:wh
 let serial=0,offline=false;
 async function setup(browser,viewport={width:1280,height:900}){
   const context=await browser.newContext({viewport,reducedMotion:"reduce"});
+  let gisRequests=0;
+  await context.route("https://accounts.google.com/gsi/client",route=>{
+    gisRequests++;
+    return route.fulfill({status:200,contentType:"application/javascript",body:`window.google={accounts:{id:{initialize(o){window.mockGISCallback=o.callback;},renderButton(target){const b=document.createElement("button");b.type="button";b.textContent="Sign in with Google";b.addEventListener("click",()=>window.mockGISCallback({credential:window.mockGISCredential}));target.appendChild(b);}}}};`});
+  });
   await context.route(picture,route=>route.fulfill({status:200,contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="blue"/></svg>'}));
   await context.route(api+"/**",async route=>{
     const r=route.request(),path=new URL(r.url()).pathname,method=r.method();
@@ -41,7 +46,8 @@ async function setup(browser,viewport={width:1280,height:900}){
   await page.waitForFunction(()=>typeof cloudPilot!=="undefined"&&cloudPilot&&state.current&&!document.querySelector("#cloud-study").hidden);
   assert.equal(await page.locator("#cloud-study").isVisible(),false,"account controls are hidden when the menu is closed");
   assert.equal(await page.locator("#folder-modal .sort-modal-filters > :last-child").getAttribute("id"),"cloud-study");
-  return {context,page,errors};
+  assert.equal(gisRequests,0,"no GIS request before menu opening");
+  return {context,page,errors,getGISRequests:()=>gisRequests};
 }
 // Open the same hamburger menu a real user uses, including after reload.
 async function accountMenu(page) {
@@ -72,10 +78,16 @@ async function main(){
     assert.equal((await total(p)).correct,1);
     console.log("Cloud test: guest isolation and first sign-in");
     await accountMenu(p);
-    assert.ok(await p.locator("#cloud-signin").isVisible());
+    await p.getByRole("button",{name:"Sign in with Google",exact:true}).waitFor({state:"visible"});
+    assert.equal(a.getGISRequests(),1);
+    assert.equal(await p.locator("#cloud-account").isVisible(),false);
+    assert.equal(await p.locator("#cloud-signin").count(),0);
     assert.equal(await p.locator("#cloud-status").isVisible(),false,"no routine guest explanation");
     assert.equal(await p.locator("#cloud-menu-avatar").isVisible(),false);
-    await login(p,"alice");
+    await p.evaluate(token=>{window.mockGISCredential=token;},credential("alice"));
+    await p.getByRole("button",{name:"Sign in with Google",exact:true}).click();
+    await p.waitForFunction(()=>cloudAccount?.userId==="111"&&!cloudSwitching);
+    await sync(p);
     assert.equal((await total(p)).correct,0,"guest not uploaded automatically");
     await p.waitForFunction(()=>cloudNotice==="Synced");
     assert.equal(await p.locator("#cloud-status").isVisible(),false,"no routine synced message");
