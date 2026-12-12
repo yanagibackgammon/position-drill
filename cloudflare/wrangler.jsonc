@@ -8,6 +8,7 @@
     "ALLOWED_ORIGIN": "https://yanagibackgammon.github.io",
     "GOOGLE_CLIENT_ID": "635924754526-l0iahaoju77cpmi35sid2k169hm7mh21.apps.googleusercontent.com"
   },
+  "triggers": {"crons":["17 19 * * *"]},
   "ratelimits": [
     {"name":"LOGIN_LIMIT","namespace_id":"2026121201","simple":{"limit":20,"period":60}},
     {"name":"ACCOUNT_LIMIT","namespace_id":"2026121202","simple":{"limit":120,"period":60}}

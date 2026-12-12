@@ -1,12 +1,15 @@
-import { verifyGoogleCredential, newSessionToken, tokenHash } from "./auth.mjs";
+import { verifyGoogleClaims, newSessionToken, tokenHash } from "./auth.mjs";
 
 const SESSION_SECONDS = 30 * 86400;
+const REAUTH_SECONDS = 300;
+const NONCE = /^[0-9a-f]{64}$/;
+const FEATURES = ["account-erasure","generation-bound-sync","nonce-replay-protection","fresh-erasure-auth","cursor-anchor","db-health"];
 const MAX_BODY = 96 * 1024;
 const MAX_EVENTS = 32;
 const PAGE_SIZE = 256;
 const EVENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BAD_KEYS = new Set(["__proto__","prototype","constructor"]);
-const PATHS = new Set(["/health","/v1/session","/v1/sync","/v1/account"]);
+const PATHS = new Set(["/health","/health/db","/v1/session","/v1/sync","/v1/account"]);
 class HttpError extends Error {
   constructor(status,code){super(code);this.status=status;this.code=code;}
 }
@@ -79,14 +82,15 @@ async function session(req,env) {
   const match=/^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("Authorization")||"");
   if(!match)fail(401,"sign_in_required");
   const hash=await tokenHash(match[1]);
-  const row=await env.DB.prepare("SELECT s.user_id, s.expires_at, COALESCE(g.generation,'legacy') AS generation FROM sessions s LEFT JOIN account_generations g ON g.user_id=s.user_id WHERE s.token_hash=? AND s.expires_at>?")
+  const row=await env.DB.prepare("SELECT s.user_id, s.expires_at, s.authenticated_at, s.nonce_verified, COALESCE(g.generation,'legacy') AS generation FROM sessions s LEFT JOIN account_generations g ON g.user_id=s.user_id WHERE s.token_hash=? AND s.expires_at>?")
     .bind(hash,nowSeconds()).first();
   if(!row)fail(401,"session_expired");
-  return {userId:row.user_id,hash,expiresAt:row.expires_at,generation:row.generation};
+  return {userId:row.user_id,hash,expiresAt:row.expires_at,generation:row.generation,authenticatedAt:row.authenticated_at,nonceVerified:!!row.nonce_verified};
 }
 const INSERT_EVENT = `INSERT INTO study_events(user_id,seq,event_id,kind,position_key,study_day,correct,wrong)
 SELECT ?,COALESCE(MAX(seq),0)+1,?,?,?,?,?,? FROM study_events WHERE user_id=?
 HAVING EXISTS (SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires_at>?)
+AND (? IS NULL OR EXISTS (SELECT 1 FROM study_events WHERE user_id=? AND seq=? AND (event_id=? OR ? IS NULL)))
 ON CONFLICT(user_id,event_id) DO NOTHING`;
 const READ_EVENTS = `SELECT seq,event_id AS id,kind,position_key AS positionKey,study_day AS day,correct,wrong
 FROM study_events WHERE user_id=? AND seq>? ORDER BY seq LIMIT ?`;
@@ -98,11 +102,19 @@ async function sync(req,env) {
   const {cursor,events}=validateSync(data);
   if((data.generation??"legacy")!==auth.generation)fail(409,"account_generation_changed");
   const now=nowSeconds();
+  // Old pages omit the anchor. New pages always attach their last confirmed
+  // event ID; a rolled-back database must never silently accept stale cursors.
+  const anchor=data.anchor??null;
+  if(anchor!==null&&(!EVENT_ID.test(anchor)||cursor===0))fail(400,"invalid_anchor");
   // Check the session inside the write transaction, not just before it:
   // account erasure or logout may have revoked it concurrently.
   const statements=[env.DB.prepare("SELECT user_id FROM sessions WHERE token_hash=? AND user_id=? AND expires_at>?").bind(auth.hash,auth.userId,now)];
+  statements.push(env.DB.prepare("SELECT event_id FROM study_events WHERE user_id=? AND seq=?").bind(auth.userId,cursor));
+  // Validate the old cursor before writes, including nonce-less legacy clients
+  // when their cursor exceeds the restored server history.
+  const guardAnchor=cursor===0?null:(anchor||"");
   for(const e of events)statements.push(env.DB.prepare(INSERT_EVENT)
-    .bind(auth.userId,e.id,e.kind,e.positionKey,e.day,e.correct,e.wrong,auth.userId,auth.hash,auth.userId,now));
+    .bind(auth.userId,e.id,e.kind,e.positionKey,e.day,e.correct,e.wrong,auth.userId,auth.hash,auth.userId,now,guardAnchor,auth.userId,cursor,anchor,anchor));
   statements.push(env.DB.prepare(READ_EVENTS).bind(auth.userId,cursor,PAGE_SIZE+1));
   let result;
   try{result=await env.DB.batch(statements);}
@@ -111,6 +123,8 @@ async function sync(req,env) {
     throw error;
   }
   if(!result[0].results?.length)fail(401,"session_expired");
+  const prior=result[1].results?.[0]?.event_id;
+  if(cursor>0&&(!prior||(anchor&&prior!==anchor)))fail(409,"cursor_diverged");
   const rows=result.at(-1).results||[];
   const page=rows.slice(0,PAGE_SIZE);
   return {accepted:events.map(e=>e.id),events:page,
@@ -119,7 +133,7 @@ async function sync(req,env) {
 
 // Injection is available only to local automated tests; production uses
 // Google's real JWKS and the configured OAuth client ID.
-export function createHandler(verify=verifyGoogleCredential) {
+export function createHandler(verify=verifyGoogleClaims) {
   return {async fetch(req,env){
     const path=new URL(req.url).pathname;
     const origin=req.headers.get("Origin");
@@ -127,7 +141,16 @@ export function createHandler(verify=verifyGoogleCredential) {
     // Health is intentionally database-free and contains no account details.
     if(path==="/health"&&req.method==="GET"){
       if(origin&&!allowed)return response(null,403,{error:"origin_denied"});
-      return response(allowed,200,{service:"position-drill-sync",apiVersion:1,status:"ok",features:["account-erasure","generation-bound-sync"]});
+      return response(allowed,200,{service:"position-drill-sync",apiVersion:1,status:"ok",features:FEATURES});
+    }
+    if(path==="/health/db"&&req.method==="GET"){
+      if(origin&&!allowed)return response(null,403,{error:"origin_denied"});
+      try{
+        // Read only schema metadata, never account rows.
+        const row=await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('sessions','study_events','account_generations','credential_uses')").bind().first();
+        if(row?.n!==4)throw Error("Schema unavailable");
+        return response(allowed,200,{status:"ok",schema:3,features:FEATURES});
+      }catch{return response(allowed,503,{status:"unavailable"});}
     }
     if(!allowed)return response(null,403,{error:"origin_denied"});
     if(!PATHS.has(path))return response(allowed,404,{error:"not_found"});
@@ -144,21 +167,32 @@ export function createHandler(verify=verifyGoogleCredential) {
         const ip=req.headers.get("CF-Connecting-IP");
         if(ip&&env.LOGIN_LIMIT&&!(await env.LOGIN_LIMIT.limit({key:ip})).success)fail(429,"rate_limited");
         const data=await readJson(req);
-        let userId;
-        try{userId=await verify(data.credential,env.GOOGLE_CLIENT_ID);}
+        let claims;
+        try{claims=await verify(data.credential,env.GOOGLE_CLIENT_ID);}
         catch{fail(401,"google_auth_failed");}
-        const token=newSessionToken(),hash=await tokenHash(token),now=nowSeconds(),expiresAt=now+SESSION_SECONDS;
+        const {userId}=claims,now=nowSeconds();
+        // A signed nonce must match the initiating browser's random value.
+        // Legacy cached pages may still use a nonce-less ID token, but only
+        // once per exact credential and never for destructive operations.
+        const nonceVerified=typeof claims.nonce==="string"&&NONCE.test(claims.nonce)&&claims.nonce===data.nonce;
+        if((claims.nonce!==undefined||data.nonce!==undefined)&&!nonceVerified)fail(401,"nonce_mismatch");
+        if(!nonceVerified&&env.REQUIRE_NONCE==="true")fail(426,"reload_required");
+        const proof=await tokenHash(nonceVerified?"nonce:"+claims.nonce:"legacy:"+data.credential);
+        const token=newSessionToken(),hash=await tokenHash(token),expiresAt=now+SESSION_SECONDS;
         const result=await env.DB.batch([
-          env.DB.prepare("INSERT OR IGNORE INTO account_generations(user_id,generation) VALUES (?,?)").bind(userId,crypto.randomUUID()),
+          env.DB.prepare("DELETE FROM credential_uses WHERE expires_at<=?").bind(now),
+          env.DB.prepare("INSERT OR IGNORE INTO credential_uses(proof_hash,session_hash,expires_at) VALUES (?,?,?)").bind(proof,hash,Math.max(now+60,claims.expiresAt+60)),
+          env.DB.prepare("INSERT OR IGNORE INTO account_generations(user_id,generation) SELECT ?,? WHERE EXISTS (SELECT 1 FROM credential_uses WHERE proof_hash=? AND session_hash=?)").bind(userId,crypto.randomUUID(),proof,hash),
           env.DB.prepare("DELETE FROM sessions WHERE user_id=? AND expires_at<=?").bind(userId,now),
-          env.DB.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES (?,?,?)").bind(hash,userId,expiresAt),
-          env.DB.prepare("SELECT generation FROM account_generations WHERE user_id=?").bind(userId)
+          env.DB.prepare("INSERT INTO sessions(token_hash,user_id,expires_at,authenticated_at,nonce_verified) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM credential_uses WHERE proof_hash=? AND session_hash=?)").bind(hash,userId,expiresAt,now,nonceVerified?1:0,proof,hash),
+          env.DB.prepare("SELECT g.generation FROM account_generations g JOIN sessions s ON s.user_id=g.user_id WHERE s.token_hash=?").bind(hash)
         ]);
-        return response(allowed,200,{token,userId,expiresAt,generation:result.at(-1).results[0].generation});
+        if(!result.at(-1).results?.length)fail(401,"credential_replayed");
+        return response(allowed,200,{token,userId,expiresAt,generation:result.at(-1).results[0].generation,authenticatedAt:now,nonceVerified});
       }
       if(path==="/v1/session"&&req.method==="GET"){
         const auth=await session(req,env);
-        return response(allowed,200,{userId:auth.userId,expiresAt:auth.expiresAt,generation:auth.generation});
+        return response(allowed,200,{userId:auth.userId,expiresAt:auth.expiresAt,generation:auth.generation,authenticatedAt:auth.authenticatedAt,nonceVerified:auth.nonceVerified});
       }
       if(path==="/v1/session"&&req.method==="DELETE"){
         const auth=await session(req,env);
@@ -168,6 +202,7 @@ export function createHandler(verify=verifyGoogleCredential) {
       if(path==="/v1/account"&&req.method==="DELETE"){
         const auth=await session(req,env);
         const now=nowSeconds();
+        if(!auth.nonceVerified||auth.authenticatedAt<now-REAUTH_SECONDS)fail(428,"reauthentication_required");
         // Require the same still-valid session for every destructive statement.
         // Delete all account study records, generation and sessions atomically.
         const guard="EXISTS (SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires_at>?)";
@@ -195,6 +230,13 @@ export function createHandler(verify=verifyGoogleCredential) {
       console.warn("Position Drill sync: request failed");
       return response(allowed,503,{error:"temporarily_unavailable"});
     }
+  },async scheduled(_event,env){
+    const now=nowSeconds();
+    // Bounded cleanup preserves D1 free-tier write/query budgets.
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at<=? LIMIT 500)").bind(now),
+      env.DB.prepare("DELETE FROM credential_uses WHERE proof_hash IN (SELECT proof_hash FROM credential_uses WHERE expires_at<=? LIMIT 500)").bind(now)
+    ]);
   }};
 }
 export default createHandler();

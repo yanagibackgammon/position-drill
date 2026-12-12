@@ -12,6 +12,7 @@ function fixture(){
   const sql=new DatabaseSync(":memory:");
   sql.exec(readFileSync(new URL("../migrations/0001_sync.sql",import.meta.url),"utf8"));
   sql.exec(readFileSync(new URL("../migrations/0002_account_generation.sql",import.meta.url),"utf8"));
+  sql.exec(readFileSync(new URL("../migrations/0003_auth_replay.sql",import.meta.url),"utf8"));
   const generations=new Map();
   const DB={
     prepare(query){return {bind(...args){return {
@@ -22,7 +23,11 @@ function fixture(){
     async batch(stmts){sql.exec("BEGIN");try{const r=stmts.map(s=>s.execute());sql.exec("COMMIT");return r;}catch(e){sql.exec("ROLLBACK");throw e;}}
   };
   const env={DB,ALLOWED_ORIGIN:origin,GOOGLE_CLIENT_ID:audience};
-  const handler=createHandler(async token=>{if(!["alice","bob"].includes(token))throw Error("invalid");return token==="alice"?"111":"222";});
+  const handler=createHandler(async token=>{
+    const [who,nonce]=String(token).split(":");
+    if(!["alice","bob"].includes(who))throw Error("invalid");
+    return {userId:who==="alice"?"111":"222",nonce:nonce||undefined,expiresAt:Math.floor(Date.now()/1000)+3600};
+  });
   async function call(path,method="GET",body,token,requestOrigin=origin){
     return handler.fetch(new Request("https://sync.example.test"+path,{method,headers:{
       ...(requestOrigin?{Origin:requestOrigin}:{}),
@@ -30,7 +35,7 @@ function fixture(){
       ...(token?{Authorization:"Bearer "+token}:{}),
     },...(body!==undefined?{body:JSON.stringify(body)}:{})}),env);
   }
-  const login=async who=>{const r=await call("/v1/session","POST",{credential:who});assert.equal(r.status,200);const result=await r.json();generations.set(result.token,result.generation);return result;};
+  const login=async who=>{const nonce=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");const r=await call("/v1/session","POST",{credential:who+":"+nonce,nonce});assert.equal(r.status,200);const result=await r.json();generations.set(result.token,result.generation);return result;};
   const send=async(token,events=[],cursor=0)=>{const r=await call("/v1/sync","POST",{cursor,events,generation:generations.get(token)},token);assert.equal(r.status,200);return r.json();};
   return {sql,call,login,send,env};
 }
@@ -143,5 +148,32 @@ test("rate limiting and free quota errors return safe retry hints without writes
   assert.ok(Number(r.headers.get("Retry-After"))>0);
   env.DB.batch=batch;
   assert.equal((await send(a.token)).events.length,0);
+  sql.close();
+});
+
+test("signed nonce is bound and single use; legacy credential replay and old deletion denied",async()=>{
+  const {sql,call,login}=fixture();
+  const nonce="a".repeat(64),credential="alice:"+nonce;
+  assert.equal((await call("/v1/session","POST",{credential,nonce:"b".repeat(64)})).status,401);
+  const first=await call("/v1/session","POST",{credential,nonce});assert.equal(first.status,200);
+  assert.equal((await call("/v1/session","POST",{credential,nonce})).status,401);
+  const legacy=await call("/v1/session","POST",{credential:"alice"});assert.equal(legacy.status,200);
+  assert.equal((await call("/v1/session","POST",{credential:"alice"})).status,401);
+  assert.equal((await call("/v1/account","DELETE",undefined,(await legacy.json()).token)).status,428);
+  const a=await login("alice");
+  sql.prepare("UPDATE sessions SET authenticated_at=0 WHERE token_hash=?").run(await tokenHash(a.token));
+  assert.equal((await call("/v1/account","DELETE",undefined,a.token)).status,428);
+  sql.close();
+});
+test("cursor mismatch after restore rejects writes and preserves existing data",async()=>{
+  const {sql,call,login,send}=fixture();
+  const a=await login("alice"),first=event();
+  await send(a.token,[first]);
+  const r=await call("/v1/sync","POST",{cursor:1,anchor:crypto.randomUUID(),events:[event()],generation:a.generation},a.token);
+  assert.equal(r.status,409);assert.equal((await r.json()).error,"cursor_diverged");
+  assert.equal((await send(a.token)).events.length,1);
+  assert.equal((await call("/v1/sync","POST",{cursor:99,events:[event()],generation:a.generation},a.token)).status,409);
+  assert.equal((await send(a.token)).events.length,1);
+  assert.equal((await call("/health/db","GET",undefined,undefined,null)).status,200);
   sql.close();
 });
