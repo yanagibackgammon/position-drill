@@ -497,6 +497,8 @@ function cloudRender(){
   migrate.disabled=cloudSwitching||!!cloudAccount?.needsLogin;
   erase.hidden=!signed||!cloudAccount.generation;
   erase.disabled=cloudSwitching||!!cloudAccount?.needsLogin||!!cloudDeleteIntent;
+  document.getElementById("history-export").disabled=cloudSwitching;
+  document.getElementById("history-restore").disabled=cloudSwitching||!!cloudAccount?.needsLogin||!!cloudAccount?.syncPaused;
   const pending=signed?(cloudSnapshot?.pending.length||0):0;
   const notice=CLOUD_QUIET_NOTICES.has(cloudNotice)?"":cloudNotice;
   status.textContent=[notice,pending?pending+" pending":""].filter(Boolean).join(" · ");
@@ -546,6 +548,7 @@ async function initCloudStudy(){
   document.getElementById("cloud-import").addEventListener("click",cloudImportGuest);
   document.getElementById("cloud-delete").addEventListener("click",cloudDeleteHistory);
   document.getElementById("cloud-cancel-delete").addEventListener("click",cloudCancelDelete);
+  installHistoryBackup();
   window.addEventListener("online",()=>cloudSchedule(0));
   window.addEventListener("storage",e=>{if(e.key===CLOUD_CHANGE_KEY)void cloudRefreshLocal();});
   document.addEventListener("visibilitychange",()=>{

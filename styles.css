@@ -1240,3 +1240,6 @@ body.folder-modal-open { overflow: hidden; }
 /* Keep optional privacy and destructive actions below the primary buttons. */
 .cloud-text-action, .cloud-privacy-link { display: block; width: fit-content; margin: 10px auto 0; padding: 4px 6px; color: var(--gray); font-size: var(--font-xs); background: transparent; border: 0; text-decoration: underline; cursor: pointer; }
 .cloud-text-action:disabled { opacity: .55; cursor: default; }
+
+.history-backup-actions { display: flex; justify-content: center; gap: 12px; }
+.history-backup-actions .cloud-text-action { margin-inline: 0; }

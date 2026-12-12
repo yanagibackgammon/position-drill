@@ -109,6 +109,9 @@ class UIContractTests(unittest.TestCase):
         self.assertNotIn("Device-only history", INDEX)
         self.assertNotIn('id="cloud-account"', INDEX)
         self.assertRegex(INDEX, r'href="privacy.html"[^>]*>Privacy Policy</a>\s*</section>')
+        for key in ("history-export","history-restore","history-backup-file"):
+            self.assertEqual(INDEX.count(f'id="{key}"'),1)
+        self.assertIn('http-equiv="Content-Security-Policy"',INDEX)
         for key in ("import", "signout", "google-button", "status", "delete", "cancel-delete"):
             self.assertEqual(INDEX.count(f'id="cloud-{key}"'), 1)
 

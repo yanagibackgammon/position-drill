@@ -177,6 +177,12 @@ async function main(){
     await p.waitForFunction(()=>!cloudSwitching);
     await sync(p);
     assert.deepEqual(await total(p),{correct:2,wrong:1});
+    console.log("Cloud test: portable history and restore guard");
+    const backup=await p.evaluate(()=>makeHistoryBackup());
+    assert.equal(backup.source,"cloud");
+    assert.equal(Object.values(backup.progress).reduce((n,r)=>n+r.correct,0),2);
+    assert.ok(!JSON.stringify(backup).includes(await p.evaluate(()=>cloudAccount.token)));
+    assert.equal(await p.evaluate(async b=>{try{await restoreHistoryBackup(b);return false;}catch{return true;}},backup),true,"nonempty cloud restore rejected");
     console.log("Cloud test: deletion, session revocation and safe reauthentication");
     await p.locator("#cloud-delete").click();
     await p.waitForFunction(()=>!!cloudDeleteIntent);
@@ -196,6 +202,12 @@ async function main(){
     await login(p,"alice");
     assert.deepEqual(await total(p),{correct:0,wrong:0},"initiating device is also reset");
     assert.equal(events.get("222").length,1,"other account untouched");
+    await p.waitForFunction(()=>!cloudBusy&&!cloudSwitching);
+    await p.evaluate(b=>restoreHistoryBackup(b),backup);
+    await sync(p);
+    assert.deepEqual(await total(p),{correct:2,wrong:1},"empty cloud backup restored");
+    await sync(q);
+    assert.deepEqual(await total(q),{correct:2,wrong:1},"restored history synchronized");
     assert.deepEqual([...a.errors,...b.errors],[]);
     console.log("Cloud browser tests passed: independent devices, guest isolation, offline retry, reload, account switching and repeat import (mock API/Google).");
     await a.context.close();await b.context.close();

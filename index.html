@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' https://accounts.google.com/gsi/client; object-src 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com">
   <meta name="theme-color" content="#0c1013">
   <title>POSITION DRILL</title>
   <meta name="description" content="Practice backgammon checker play and cube decisions with analyzed positions. Filter by game type, study history and position type, and track your progress locally or with optional Google account synchronization.">
@@ -217,6 +218,11 @@
           <p id="cloud-status" role="status" aria-live="polite" hidden></p>
           <button id="cloud-delete" class="cloud-text-action" type="button" hidden>Delete cloud history</button>
           <button id="cloud-cancel-delete" class="cloud-text-action" type="button" hidden>Cancel deletion</button>
+          <div class="history-backup-actions" role="group" aria-label="Study history backup">
+            <button id="history-export" class="cloud-text-action" type="button">Export history</button>
+            <button id="history-restore" class="cloud-text-action" type="button">Restore history</button>
+            <input id="history-backup-file" type="file" accept=".json,application/json" hidden>
+          </div>
           <a class="cloud-privacy-link" href="privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
         </section>
       </div>
