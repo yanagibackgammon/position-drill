@@ -36,7 +36,14 @@ async function setup(browser){
   page.on("dialog",d=>d.accept());
   await page.goto(base+"?sync=1",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>typeof cloudPilot!=="undefined"&&cloudPilot&&state.current&&!document.querySelector("#cloud-study").hidden);
+  assert.equal(await page.locator("#cloud-study").isVisible(),false,"account controls are hidden when the menu is closed");
+  assert.equal(await page.locator("#folder-modal .sort-modal-filters > :last-child").getAttribute("id"),"cloud-study");
   return {context,page,errors};
+}
+// Open the same hamburger menu a real user uses, including after reload.
+async function accountMenu(page) {
+  if (!(await page.locator("#folder-modal").isVisible())) await page.locator("#sort-button").click();
+  await page.locator("#cloud-study").waitFor({state:"visible"});
 }
 // An initial automatic flush can race the manual flush. Wait for any active
 // request before initiating a new one; report failures at the actual stage.
@@ -61,8 +68,11 @@ async function main(){
     await p.evaluate(()=>persistStudyAnswer(state.current,"correct"));
     assert.equal((await total(p)).correct,1);
     console.log("Cloud test: guest isolation and first sign-in");
+    await accountMenu(p);
+    assert.ok(await p.locator("#cloud-signin").isVisible());
     await login(p,"alice");
     assert.equal((await total(p)).correct,0,"guest not uploaded automatically");
+    await accountMenu(p);
     await p.locator("#cloud-import").click();
     await p.waitForFunction(()=>!cloudSwitching);
     await sync(p);await p.waitForFunction(()=>cloudSnapshot.pending.length===0);
@@ -86,6 +96,7 @@ async function main(){
     // Reload preserves account and local cache; no guest overwrite.
     await p.reload({waitUntil:"domcontentloaded"});
     await p.waitForFunction(()=>cloudAccount?.userId==="111"&&!cloudSwitching&&cachedTotalRecord().correct===2);
+    await accountMenu(p);
     await p.locator("#cloud-signout").click();
     await p.waitForFunction(()=>!cloudAccount&&!cloudSwitching);
     assert.deepEqual(await total(p),{correct:1,wrong:0});
@@ -95,12 +106,14 @@ async function main(){
     await sync(p);
     assert.equal((await total(p)).wrong,1);
     assert.deepEqual(await total(q),{correct:2,wrong:1});
+    await accountMenu(p);
     await p.locator("#cloud-signout").click();
     await p.waitForFunction(()=>!cloudAccount&&!cloudSwitching);
     await login(p,"alice");
     assert.deepEqual(await total(p),{correct:2,wrong:1});
     console.log("Cloud test: repeat import is idempotent");
     // Importing the same historical record again is not an increment.
+    await accountMenu(p);
     await p.locator("#cloud-import").click();
     await p.waitForFunction(()=>!cloudSwitching);
     await sync(p);
