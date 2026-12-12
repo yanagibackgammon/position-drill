@@ -8,6 +8,6 @@
     "test": "node --test test/*.test.mjs",
     "deploy": "npm test && wrangler d1 migrations apply DB --remote && wrangler deploy"
   },
-  "dependencies": {"jose": "6.3.0"},
+  "dependencies": {"jose": "6.3.1"},
   "devDependencies": {"wrangler": "4.173.1"}
 }
