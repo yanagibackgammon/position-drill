@@ -85,7 +85,8 @@ class UIContractTests(unittest.TestCase):
         self.assertEqual(INDEX.count('id="cloud-study"'), 1)
         self.assertNotIn('id="cloud-study"', INDEX.split("</main>", 1)[0])
         self.assertRegex(INDEX, r'(?s)data-sort-section="folder".*?</details>\s*<section id="cloud-study".*?</section>\s*</div>\s*</div>\s*</div>')
-        for key in ("signin", "sync", "import", "signout", "google-button", "status"):
+        self.assertNotIn('id="cloud-sync"', INDEX)
+        for key in ("signin", "import", "signout", "google-button", "status"):
             self.assertEqual(INDEX.count(f'id="cloud-{key}"'), 1)
 
     def test_review_and_position_type_wording(self):

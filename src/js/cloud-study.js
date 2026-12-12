@@ -323,13 +323,12 @@ function cloudRender(){
   if(!cloudPilot)return;
   const signed=!!cloudAccount;
   const login=document.getElementById("cloud-signin"),logout=document.getElementById("cloud-signout"),
-    migrate=document.getElementById("cloud-import"),sync=document.getElementById("cloud-sync"),
+    migrate=document.getElementById("cloud-import"),
     label=document.getElementById("cloud-account"),status=document.getElementById("cloud-status");
   login.hidden=signed&&!cloudAccount.needsLogin;
   login.disabled=cloudSwitching;
-  logout.hidden=migrate.hidden=sync.hidden=!signed;
-  logout.disabled=migrate.disabled=sync.disabled=cloudSwitching;
-  sync.disabled=cloudSwitching||!!cloudAccount?.needsLogin;
+  logout.hidden=migrate.hidden=!signed;
+  logout.disabled=migrate.disabled=cloudSwitching;
   label.textContent=signed?"Google account •••"+cloudAccount.userId.slice(-6):"Device-only history";
   status.textContent=cloudNotice||"Optional cloud sync (beta)";
   if(signed&&cloudSnapshot?.pending.length)status.textContent+=" · "+cloudSnapshot.pending.length+" pending";
@@ -363,7 +362,6 @@ async function initCloudStudy(){
   document.getElementById("cloud-signin").addEventListener("click",cloudShowGoogle);
   document.getElementById("cloud-signout").addEventListener("click",cloudLogout);
   document.getElementById("cloud-import").addEventListener("click",cloudImportGuest);
-  document.getElementById("cloud-sync").addEventListener("click",()=>void cloudSync());
   window.addEventListener("online",()=>cloudSchedule(0));
   window.addEventListener("storage",e=>{if(e.key===CLOUD_CHANGE_KEY)void cloudRefreshLocal();});
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&cloudAccount)cloudSchedule(0);});

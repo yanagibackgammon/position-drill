@@ -89,7 +89,7 @@ async function main(){
         oneRow:buttons.every(r=>Math.abs(r.top-buttons[0].top)<1),
         fits:buttons.every(r=>r.left>=group.left-1&&r.right<=group.right+1)};
     });
-    assert.deepEqual(layout,{below:true,count:3,oneRow:true,fits:true},"mobile account actions must occupy the second row");
+    assert.deepEqual(layout,{below:true,count:2,oneRow:true,fits:true},"mobile account actions must occupy the second row");
     await q.locator("#sort-button").click();
     console.log("Cloud test: failed request retains answer");
     offline=true;
