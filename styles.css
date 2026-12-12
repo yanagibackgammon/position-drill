@@ -1212,3 +1212,13 @@ body.folder-modal-open { overflow: hidden; }
 }
 
 
+
+/* Optional cloud history controls. Ordinary guest layout is unchanged. */
+.cloud-study { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; color: var(--gray); font-size: var(--font-xs); }
+.cloud-study-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cloud-study-controls strong { margin-right: auto; }
+.cloud-study-controls button { min-height: 36px; border: 1px solid var(--line); color: var(--white); background: var(--black); border-radius: 4px; padding: 4px 10px; font-size: var(--font-xs); cursor: pointer; }
+.cloud-study-controls button:hover { background: var(--line); }
+.cloud-study-controls button:disabled { opacity: .55; cursor: default; }
+#cloud-google-button:not(:empty) { margin-top: 8px; }
+.cloud-study p { margin: 6px 0 0; line-height: 1.5; overflow-wrap: anywhere; }

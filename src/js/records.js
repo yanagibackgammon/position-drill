@@ -36,6 +36,7 @@ function quizDayKey(date = new Date()) {
 }
 
 function saveDaily() {
+  if (cloudAccount) return;
   const snapshot = mergeDaily(state.daily, loadJSON(DAILY_STORAGE_KEY, null));
   saveLocalJSON(DAILY_STORAGE_KEY, snapshot);
   mirrorLocalDB(DAILY_STORAGE_KEY, snapshot);
@@ -44,6 +45,7 @@ function saveDaily() {
 function ensureDailyRecord({ seedFromTotal = false } = {}) {
   const day = quizDayKey();
   if (state.daily?.day === day) return false;
+  if (cloudAccount) { state.daily = cloudDailyRecord(); return true; }
 
   const isFirstSetup = !state.daily?.day;
   const seed = isFirstSetup && seedFromTotal ? totalRecord() : { correct: 0, wrong: 0 };

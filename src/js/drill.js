@@ -370,7 +370,7 @@ function showAnswer() {
 }
 
 async function judge(result) {
-  if (!state.current || !state.answered || judging || !["correct", "wrong"].includes(result)) return;
+  if (!state.current || !state.answered || judging || cloudSwitching || !["correct", "wrong"].includes(result)) return;
   const position = state.current;
   const epoch = questionEpoch;
   const hadJudgeFocus = [elements.correctButton, elements.wrongButton].includes(document.activeElement);

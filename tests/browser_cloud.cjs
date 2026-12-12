@@ -1,0 +1,94 @@
+// Real browser/IndexedDB; mock Google and the deployed API at the network boundary.
+const assert=require("node:assert/strict");
+const {chromium}=require("playwright");
+const base=process.env.POSITION_DRILL_TEST_URL||"http://127.0.0.1:8765/";
+const api="https://position-drill-sync.nobusukeyanagi-backgammon.workers.dev";
+const sessions=new Map(),events=new Map();
+let serial=0,offline=false;
+async function setup(browser){
+  const context=await browser.newContext({viewport:{width:1280,height:900},reducedMotion:"reduce"});
+  await context.route(api+"/**",async route=>{
+    const r=route.request(),path=new URL(r.url()).pathname,method=r.method();
+    const headers={"Access-Control-Allow-Origin":new URL(base).origin,"Access-Control-Allow-Headers":"authorization,content-type","Access-Control-Allow-Methods":"GET,POST,DELETE,OPTIONS"};
+    const finish=(status,json)=>route.fulfill({status,headers,...(json===null?{}:{json})});
+    if(method==="OPTIONS")return finish(204,null);
+    if(offline)return finish(503,{error:"offline"});
+    if(path==="/v1/session"&&method==="POST"){
+      const userId=r.postDataJSON().credential==="alice"?"111":"222";
+      const token=(++serial).toString(16).padStart(64,"0"),expiresAt=Math.floor(Date.now()/1000)+86400;
+      sessions.set(token,{userId,expiresAt});return finish(200,{userId,token,expiresAt});
+    }
+    const token=(r.headers().authorization||"").slice(7),session=sessions.get(token);
+    if(!session)return finish(401,{error:"session_expired"});
+    if(path==="/v1/session"){
+      if(method==="DELETE"){sessions.delete(token);return finish(204,null);}
+      return finish(200,session);
+    }
+    const body=r.postDataJSON(),list=events.get(session.userId)||[];
+    for(const e of body.events)if(!list.some(old=>old.id===e.id))list.push({...e,seq:list.length+1});
+    events.set(session.userId,list);
+    const page=list.filter(e=>e.seq>body.cursor).slice(0,256);
+    return finish(200,{accepted:body.events.map(e=>e.id),events:page,cursor:page.at(-1)?.seq??body.cursor,hasMore:list.length>(page.at(-1)?.seq??body.cursor)});
+  });
+  const page=await context.newPage(),errors=[];
+  page.on("pageerror",e=>errors.push(String(e)));
+  page.on("dialog",d=>d.accept());
+  await page.goto(base+"?sync=1",{waitUntil:"domcontentloaded"});
+  await page.waitForFunction(()=>typeof cloudPilot!=="undefined"&&cloudPilot&&state.current&&!document.querySelector("#cloud-study").hidden);
+  return {context,page,errors};
+}
+const login=async(p,who)=>{await p.evaluate(w=>cloudSignIn(w),who);await p.waitForFunction(()=>cloudAccount&&!cloudSwitching);await p.evaluate(()=>cloudSync());await p.waitForFunction(()=>!cloudBusy);};
+const sync=async p=>{await p.evaluate(()=>cloudSync());await p.waitForFunction(()=>!cloudBusy);};
+const total=p=>p.evaluate(()=>cachedTotalRecord());
+async function main(){
+  const browser=await chromium.launch({headless:true});
+  try{
+    const a=await setup(browser),b=await setup(browser);
+    const p=a.page,q=b.page;
+    await p.evaluate(()=>persistStudyAnswer(state.current,"correct"));
+    assert.equal((await total(p)).correct,1);
+    await login(p,"alice");
+    assert.equal((await total(p)).correct,0,"guest not uploaded automatically");
+    await p.locator("#cloud-import").click();
+    await p.waitForFunction(()=>!cloudSwitching);
+    await sync(p);await p.waitForFunction(()=>cloudSnapshot.pending.length===0);
+    assert.equal((await total(p)).correct,1);
+    await login(q,"alice");
+    await q.waitForFunction(()=>cachedTotalRecord().correct===1);
+    offline=true;
+    await p.evaluate(()=>persistStudyAnswer(state.current,"wrong"));
+    await sync(p);
+    assert.equal(await p.evaluate(()=>cloudSnapshot.pending.length),1);
+    assert.equal((await total(p)).wrong,1);
+    offline=false;
+    await Promise.all([sync(p),q.evaluate(()=>persistStudyAnswer(state.current,"correct"))]);
+    await sync(q);await sync(p);
+    await p.waitForFunction(()=>cloudSnapshot.pending.length===0&&cachedTotalRecord().correct===2&&cachedTotalRecord().wrong===1);
+    await q.waitForFunction(()=>cloudSnapshot.pending.length===0&&cachedTotalRecord().correct===2&&cachedTotalRecord().wrong===1);
+    // Reload preserves account and local cache; no guest overwrite.
+    await p.reload({waitUntil:"domcontentloaded"});
+    await p.waitForFunction(()=>cloudAccount?.userId==="111"&&!cloudSwitching&&cachedTotalRecord().correct===2);
+    await p.locator("#cloud-signout").click();
+    await p.waitForFunction(()=>!cloudAccount&&!cloudSwitching);
+    assert.deepEqual(await total(p),{correct:1,wrong:0});
+    await login(p,"bob");
+    assert.deepEqual(await total(p),{correct:0,wrong:0});
+    await p.evaluate(()=>persistStudyAnswer(state.current,"wrong"));
+    await sync(p);
+    assert.equal((await total(p)).wrong,1);
+    assert.deepEqual(await total(q),{correct:2,wrong:1});
+    await p.locator("#cloud-signout").click();
+    await p.waitForFunction(()=>!cloudAccount&&!cloudSwitching);
+    await login(p,"alice");
+    assert.deepEqual(await total(p),{correct:2,wrong:1});
+    // Importing the same historical record again is not an increment.
+    await p.locator("#cloud-import").click();
+    await p.waitForFunction(()=>!cloudSwitching);
+    await sync(p);
+    assert.deepEqual(await total(p),{correct:2,wrong:1});
+    assert.deepEqual([...a.errors,...b.errors],[]);
+    console.log("Cloud browser tests passed: independent devices, guest isolation, offline retry, reload, account switching and repeat import (mock API/Google).");
+    await a.context.close();await b.context.close();
+  }finally{await browser.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

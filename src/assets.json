@@ -2,6 +2,7 @@
   "javascript": [
     "src/js/core.js",
     "src/js/storage.js",
+    "src/js/cloud-study.js",
     "src/js/filters.js",
     "src/js/similarity.js",
     "src/js/boards.js",

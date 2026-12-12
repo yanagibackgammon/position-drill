@@ -45,6 +45,7 @@ jobs:
           python -m unittest discover -s tests -p "test_*.py"
           node tests/test_app_logic.js
           node tests/test_study_storage.js
+          node tests/test_cloud_study.js
 
       - name: Restore incremental board cache
         uses: actions/cache@v5
@@ -80,6 +81,9 @@ jobs:
           node tests/browser_smoke.cjs || result=$?
           if [ "$result" -eq 0 ]; then
             node tests/browser_compat.cjs || result=$?
+          fi
+          if [ "$result" -eq 0 ]; then
+            node tests/browser_cloud.cjs || result=$?
           fi
           if [ -f .browser-results/metrics.json ]; then
             printf '\n### Browser performance (local Chromium)\n\n```json\n' >> "$GITHUB_STEP_SUMMARY"

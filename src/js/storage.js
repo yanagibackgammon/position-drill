@@ -179,6 +179,7 @@ async function loadProgress() {
 }
 
 function saveProgress() {
+  if (cloudAccount) return;
   const snapshot = mergeProgress(state.progress, loadJSON(STORAGE_KEY, {}));
   saveLocalJSON(STORAGE_KEY, snapshot);
   mirrorLocalDB(STORAGE_KEY, snapshot);
@@ -213,6 +214,8 @@ function publishStudySnapshot(snapshot) {
 }
 
 async function persistStudyAnswer(position, result) {
+  if (cloudSwitching) throw Error("Account is changing");
+  if (cloudAccount) return cloudPersistAnswer(position,result);
   const day = quizDayKey();
   const commit = async () => {
     const progress = mergeProgress(state.progress, loadJSON(STORAGE_KEY, {}));
@@ -256,6 +259,8 @@ function announceStudyStorageFailure() {
 }
 
 function synchronizeStudyStorage() {
+  if (cloudAccount) { void cloudRefreshLocal(); return; }
+  if (cloudSwitching) return;
   const progress = mergeProgress(state.progress, loadJSON(STORAGE_KEY, {}));
   const daily = mergeDaily(state.daily, loadJSON(DAILY_STORAGE_KEY, null));
   if (JSON.stringify(progress) !== JSON.stringify(state.progress)) {
@@ -323,6 +328,7 @@ function recordFor(position) {
 }
 
 function migrateProgressKeys() {
+  if (cloudAccount) return false;
   let changed = false;
 
   state.positions.forEach((position) => {

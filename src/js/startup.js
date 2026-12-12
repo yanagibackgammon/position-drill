@@ -61,6 +61,7 @@ async function start() {
     scheduleRefreshRecovery();
   }
 
+  await initCloudStudy();
   window.setInterval(refreshPositionsSilently, SYNC_INTERVAL_MS);
   window.addEventListener("online", () => {
     resetRefreshRecovery();
