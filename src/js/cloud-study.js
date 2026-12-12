@@ -8,7 +8,7 @@ const CLOUD_POLL_MS = 60000;
 const CLOUD_FLUSH_MS = 5000;
 let cloudAccount = null, cloudSnapshot = null, cloudSwitching = false;
 let cloudTimer = null, cloudDueAt = 0, cloudBusy = null, cloudRetry = 0, cloudGooglePromise = null;
-let cloudEnabled = false, cloudNotice = "";
+let cloudEnabled = false, cloudNotice = "", cloudRetryAfter = 0;
 
 function cloudStoreKey(userId) { return "position-drill-cloud-records-v1:"+userId; }
 function blankCloudSnapshot(generation="legacy") {
@@ -116,12 +116,15 @@ function cloudApplyPage(snapshot,page,requestCursor,submitted){
 async function cloudMutate(account,updater){
   const key=cloudStoreKey(account.userId);
   const result=await updateLocalDB([key],values=>{
-    const snapshot=cloudSnapshotForAccount(values.get(key),account);
+    const raw=values.get(key);
+    if(raw&&(raw.generation||"legacy")!==cloudGeneration(account))return {writes:[],result:null};
+    const snapshot=cloudSnapshotForAccount(raw,account);
     updater(snapshot);
     snapshot.revision++;
     return {writes:[[key,snapshot]],result:snapshot};
   });
   if(!result.ok)throw Error("Account data could not be saved on this device");
+  if(!result.result){cloudLocalGenerationChanged(account);throw Error("Account generation changed");}
   // Signal only; do not put account identifiers or study records in localStorage.
   try{localStorage.setItem(CLOUD_CHANGE_KEY,crypto.randomUUID());}catch{}
   return result.result;
@@ -131,11 +134,22 @@ async function cloudRead(account){
   // silently fall back to guest storage if it is unavailable.
   const key=cloudStoreKey(account.userId);
   const result=await updateLocalDB([key],values=>{
-    const snapshot=cloudSnapshotForAccount(values.get(key),account);
+    const raw=values.get(key);
+    if(raw&&(raw.generation||"legacy")!==cloudGeneration(account))return {writes:[],result:null};
+    const snapshot=cloudSnapshotForAccount(raw,account);
     return {writes:[],result:snapshot};
   });
   if(!result.ok)throw Error("Account storage unavailable");
+  if(!result.result){cloudLocalGenerationChanged(account);const error=Error("Account generation changed");error.code="account_generation_changed";throw error;}
   return result.result;
+}
+function cloudLocalGenerationChanged(account){
+  if(cloudAccount!==account)return;
+  account.needsLogin=true;
+  cloudNotice="Cloud account history changed. Sign in again.";
+  // Do not continue displaying or writing a deleted generation in this tab.
+  cloudSnapshot=null;state.progress={};state.daily={day:quizDayKey(),correct:0,wrong:0};
+  totalCache=null;updatePositionRecord();updateCounts();updateTotals();cloudRender();
 }
 function cloudPublish(account,snapshot){
   if(cloudAccount!==account||(cloudSnapshot&&snapshot.revision<=cloudSnapshot.revision))return;
@@ -164,7 +178,7 @@ async function cloudRefreshLocal(){
   try{
     const snapshot=await cloudRead(account);
     if(cloudAccount===account&&(!cloudSnapshot||snapshot.revision>cloudSnapshot.revision))cloudPublish(account,snapshot);
-  }catch{cloudNotice="Account storage unavailable. Your saved records have not been replaced.";cloudRender();}
+  }catch(error){if(error.code!=="account_generation_changed"){cloudNotice="Account storage unavailable. Your saved records have not been replaced.";cloudRender();}}
 }
 async function cloudPersistAnswer(position,result){
   const account=cloudAccount;
@@ -220,6 +234,8 @@ async function cloudRequest(path,{method="GET",body,account}={}){
       headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(account?{Authorization:"Bearer "+account.token}:{})},
       ...(body!==undefined?{body:JSON.stringify(body)}:{}),signal:controller.signal});
     if(!response.ok){const error=Error("Sync request failed");error.status=response.status;
+      const retry=Number(response.headers.get("Retry-After"));
+      if(Number.isFinite(retry)&&retry>0)error.retryAfter=Math.min(86400,retry)*1000;
       try{error.code=(await response.json()).error;}catch{}
       throw error;}
     return response.status===204?null:await response.json();
@@ -229,18 +245,19 @@ function cloudSchedule(delay=CLOUD_POLL_MS){
   if(!cloudAccount||cloudAccount.needsLogin)return;
   // Idle background tabs do not poll. Keep flushing durable unsent work.
   if(document.hidden&&!cloudSnapshot?.pending.length)return;
-  const due=Date.now()+delay;
+  const due=Math.max(Date.now()+delay,cloudRetryAfter);
   // Continuous answering must not postpone an already scheduled flush.
   if(cloudTimer!==null&&cloudDueAt<=due)return;
   if(cloudTimer!==null)window.clearTimeout(cloudTimer);
   cloudDueAt=due;
-  cloudTimer=window.setTimeout(()=>{cloudTimer=null;cloudDueAt=0;void cloudSync();},delay);
+  cloudTimer=window.setTimeout(()=>{cloudTimer=null;cloudDueAt=0;void cloudSync();},Math.max(0,due-Date.now()));
 }
 async function cloudSync(){
   const account=cloudAccount;
   if(!account||account.needsLogin)return;
   if(document.hidden&&!cloudSnapshot?.pending.length)return;
   if(cloudSwitching||cloudBusy){cloudSchedule(1000);return;}
+  if(cloudRetryAfter>Date.now()){cloudSchedule(0);return;}
   if(window.navigator?.onLine===false){cloudNotice="Offline — answers saved on this device.";cloudRender();cloudSchedule(CLOUD_POLL_MS);return;}
   if(cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
   cloudBusy=account;
@@ -275,7 +292,7 @@ async function cloudSync(){
       if(!more)break;
     }
     if(cloudAccount!==account)return;
-    cloudRetry=0;
+    cloudRetry=0;cloudRetryAfter=0;
     cloudNotice=more?"Syncing…":"Synced";
     delay=more?500:CLOUD_POLL_MS;
   }catch(error){
@@ -286,6 +303,7 @@ async function cloudSync(){
     }else{
       cloudNotice=error.status===429?"Sync limit reached — answers saved on this device. Retrying automatically.":"Sync unavailable — answers saved on this device.";
       delay=Math.min(300000,15000*2**Math.min(cloudRetry++,5));
+      cloudRetryAfter=Date.now()+Math.max(delay,error.retryAfter||0);
     }
   }finally{
     if(cloudBusy===account)cloudBusy=null;
@@ -296,7 +314,7 @@ async function cloudActivate(account){
   const snapshot=account.verified?await cloudPrepareGeneration(account):await cloudRead(account);
   cloudAccount=account;
   cloudSnapshot=null;
-  cloudRetry=0;cloudNotice="Saved account history loaded.";
+  cloudRetry=0;cloudRetryAfter=0;cloudNotice="Saved account history loaded.";
   cloudSaveSession(account);
   cloudPublish(account,snapshot);
   resetCurrentSelection();renderCurrent();

@@ -32,7 +32,7 @@ function fixture(){
   }
   const login=async who=>{const r=await call("/v1/session","POST",{credential:who});assert.equal(r.status,200);const result=await r.json();generations.set(result.token,result.generation);return result;};
   const send=async(token,events=[],cursor=0)=>{const r=await call("/v1/sync","POST",{cursor,events,generation:generations.get(token)},token);assert.equal(r.status,200);return r.json();};
-  return {sql,call,login,send};
+  return {sql,call,login,send,env};
 }
 const event=(overrides={})=>({id:crypto.randomUUID(),kind:"answer",positionKey:"xgid:checker:TEST",day:"2026-12-12",correct:1,wrong:0,...overrides});
 
@@ -125,5 +125,23 @@ test("account erasure revokes every session, isolates other accounts and rejects
   assert.equal((await call("/v1/sync","POST",{cursor:0,events:[event()],generation:a.generation},fresh.token)).status,409);
   assert.equal((await send(fresh.token)).events.length,0);
   await send(fresh.token,[event()]);assert.equal((await send(fresh.token)).events.length,1);
+  sql.close();
+});
+
+test("rate limiting and free quota errors return safe retry hints without writes",async()=>{
+  const {sql,call,login,send,env}=fixture();
+  const a=await login("alice");
+  env.ACCOUNT_LIMIT={limit:async()=>({success:false})};
+  let r=await call("/v1/sync","POST",{cursor:0,events:[event()],generation:a.generation},a.token);
+  assert.equal(r.status,429);assert.equal(r.headers.get("Retry-After"),"60");
+  assert.equal(r.headers.get("Access-Control-Expose-Headers"),"Retry-After");
+  delete env.ACCOUNT_LIMIT;
+  assert.equal((await send(a.token)).events.length,0);
+  const batch=env.DB.batch;env.DB.batch=async()=>{throw Error("D1_ERROR: Your account has exceeded D1's free tier daily row write limit.");};
+  r=await call("/v1/sync","POST",{cursor:0,events:[event()],generation:a.generation},a.token);
+  assert.equal(r.status,429);assert.equal((await r.json()).error,"daily_quota_reached");
+  assert.ok(Number(r.headers.get("Retry-After"))>0);
+  env.DB.batch=batch;
+  assert.equal((await send(a.token)).events.length,0);
   sql.close();
 });

@@ -14,8 +14,9 @@ const fail = (status,code) => {throw new HttpError(status,code);};
 const nowSeconds = () => Math.floor(Date.now()/1000);
 const plain = v => !!v && typeof v==="object" && !Array.isArray(v);
 
-function response(origin, status, data) {
+function response(origin, status, data, retryAfter) {
   const headers = {"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Vary":"Origin"};
+  if(retryAfter){headers["Retry-After"]=String(retryAfter);headers["Access-Control-Expose-Headers"]="Retry-After";}
   if(origin)headers["Access-Control-Allow-Origin"]=origin;
   if(status===204)return new Response(null,{status,headers});
   headers["Content-Type"]="application/json; charset=utf-8";
@@ -92,6 +93,7 @@ FROM study_events WHERE user_id=? AND seq>? ORDER BY seq LIMIT ?`;
 
 async function sync(req,env) {
   const auth=await session(req,env);
+  if(env.ACCOUNT_LIMIT&&!(await env.ACCOUNT_LIMIT.limit({key:auth.userId})).success)fail(429,"rate_limited");
   const data=await readJson(req);
   const {cursor,events}=validateSync(data);
   if((data.generation??"legacy")!==auth.generation)fail(409,"account_generation_changed");
@@ -125,7 +127,7 @@ export function createHandler(verify=verifyGoogleCredential) {
     // Health is intentionally database-free and contains no account details.
     if(path==="/health"&&req.method==="GET"){
       if(origin&&!allowed)return response(null,403,{error:"origin_denied"});
-      return response(allowed,200,{service:"position-drill-sync",apiVersion:1,status:"ok"});
+      return response(allowed,200,{service:"position-drill-sync",apiVersion:1,status:"ok",features:["account-erasure","generation-bound-sync"]});
     }
     if(!allowed)return response(null,403,{error:"origin_denied"});
     if(!PATHS.has(path))return response(allowed,404,{error:"not_found"});
@@ -137,6 +139,10 @@ export function createHandler(verify=verifyGoogleCredential) {
     }});
     try{
       if(path==="/v1/session"&&req.method==="POST"){
+        // Bound authentication abuse before fetching Google keys. IP is used
+        // only as a transient Cloudflare limiter key, never persisted in D1.
+        const ip=req.headers.get("CF-Connecting-IP");
+        if(ip&&env.LOGIN_LIMIT&&!(await env.LOGIN_LIMIT.limit({key:ip})).success)fail(429,"rate_limited");
         const data=await readJson(req);
         let userId;
         try{userId=await verify(data.credential,env.GOOGLE_CLIENT_ID);}
@@ -177,7 +183,14 @@ export function createHandler(verify=verifyGoogleCredential) {
       if(path==="/v1/sync"&&req.method==="POST")return response(allowed,200,await sync(req,env));
       return response(allowed,405,{error:"method_not_allowed"});
     }catch(error){
-      if(error instanceof HttpError)return response(allowed,error.status,{error:error.code});
+      if(error instanceof HttpError)return response(allowed,error.status,{error:error.code},error.status===429?60:undefined);
+      // Free D1 daily quotas reset at midnight UTC. Return a safe retry hint
+      // rather than encouraging every signed-in client to keep polling.
+      if(/exceeded D1.s free tier daily row (read|write) limit/i.test(String(error?.message||""))){
+        console.warn("Position Drill sync: D1 daily quota reached");
+        const seconds=86400-(nowSeconds()%86400);
+        return response(allowed,429,{error:"daily_quota_reached"},seconds);
+      }
       // Do not log tokens, identifiers, answer payloads or raw database errors.
       console.warn("Position Drill sync: request failed");
       return response(allowed,503,{error:"temporarily_unavailable"});

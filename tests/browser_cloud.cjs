@@ -137,6 +137,8 @@ async function main(){
     assert.equal((await total(p)).wrong,1);
     console.log("Cloud test: retry and convergence");
     offline=false;
+    // Simulate passage of the retry delay, not a manual user-facing sync button.
+    await p.evaluate(()=>{cloudRetryAfter=0;});
     await Promise.all([sync(p),q.evaluate(()=>persistStudyAnswer(state.current,"correct"))]);
     await sync(q);await sync(p);
     await p.waitForFunction(()=>cloudSnapshot.pending.length===0&&cachedTotalRecord().correct===2&&cachedTotalRecord().wrong===1);
