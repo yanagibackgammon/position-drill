@@ -11,6 +11,8 @@ const audience="test.apps.googleusercontent.com";
 function fixture(){
   const sql=new DatabaseSync(":memory:");
   sql.exec(readFileSync(new URL("../migrations/0001_sync.sql",import.meta.url),"utf8"));
+  sql.exec(readFileSync(new URL("../migrations/0002_account_generation.sql",import.meta.url),"utf8"));
+  const generations=new Map();
   const DB={
     prepare(query){return {bind(...args){return {
       first:async()=>sql.prepare(query).get(...args)||null,
@@ -28,8 +30,8 @@ function fixture(){
       ...(token?{Authorization:"Bearer "+token}:{}),
     },...(body!==undefined?{body:JSON.stringify(body)}:{})}),env);
   }
-  const login=async who=>{const r=await call("/v1/session","POST",{credential:who});assert.equal(r.status,200);return r.json();};
-  const send=async(token,events=[],cursor=0)=>{const r=await call("/v1/sync","POST",{cursor,events},token);assert.equal(r.status,200);return r.json();};
+  const login=async who=>{const r=await call("/v1/session","POST",{credential:who});assert.equal(r.status,200);const result=await r.json();generations.set(result.token,result.generation);return result;};
+  const send=async(token,events=[],cursor=0)=>{const r=await call("/v1/sync","POST",{cursor,events,generation:generations.get(token)},token);assert.equal(r.status,200);return r.json();};
   return {sql,call,login,send};
 }
 const event=(overrides={})=>({id:crypto.randomUUID(),kind:"answer",positionKey:"xgid:checker:TEST",day:"2026-12-12",correct:1,wrong:0,...overrides});
@@ -63,7 +65,7 @@ test("two devices share only their account; retries and incremental cursors",asy
   assert.equal((await send(a.token,[],1)).events.length,1);
   assert.equal((await send(b.token)).events.length,0);
   assert.equal((await send(b.token,[one])).cursor,1);
-  const conflict=await call("/v1/sync","POST",{cursor:0,events:[event(),{...one,correct:0,wrong:1}]},a.token);
+  const conflict=await call("/v1/sync","POST",{cursor:0,events:[event(),{...one,correct:0,wrong:1}],generation:a.generation},a.token);
   assert.equal(conflict.status,409);
   assert.equal((await send(a.token)).events.length,2,"conflicting batch rolled back");
   assert.equal((await call("/v1/session","DELETE",undefined,a.token)).status,204);
@@ -104,5 +106,24 @@ test("pagination has no gaps and retries do not advance cursor",async()=>{
   const q=await send(a.token,[],p.cursor);assert.equal(q.events.length,32);assert.equal(q.hasMore,false);assert.equal(q.cursor,288);
   assert.deepEqual([...p.events,...q.events].map(e=>e.seq),Array.from({length:288},(_,i)=>i+1));
   assert.equal((await send(a.token,[],q.cursor)).cursor,288);
+  sql.close();
+});
+
+test("account erasure revokes every session, isolates other accounts and rejects old generations",async()=>{
+  const {sql,login,send,call}=fixture();
+  const a=await login("alice"),a2=await login("alice"),b=await login("bob");
+  await send(a.token,[event()]);await send(b.token,[event()]);
+  assert.equal((await call("/v1/account","DELETE",undefined)).status,401);
+  assert.equal((await call("/v1/account","DELETE",undefined,a.token)).status,204);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM sessions WHERE user_id=?").get(a.userId).n,0);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM study_events WHERE user_id=?").get(a.userId).n,0);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM account_generations WHERE user_id=?").get(a.userId).n,0);
+  assert.equal((await call("/v1/sync","POST",{cursor:0,events:[event()],generation:a2.generation},a2.token)).status,401);
+  assert.equal((await send(b.token)).events.length,1);
+  const fresh=await login("alice");
+  assert.notEqual(fresh.generation,a.generation);
+  assert.equal((await call("/v1/sync","POST",{cursor:0,events:[event()],generation:a.generation},fresh.token)).status,409);
+  assert.equal((await send(fresh.token)).events.length,0);
+  await send(fresh.token,[event()]);assert.equal((await send(fresh.token)).events.length,1);
   sql.close();
 });

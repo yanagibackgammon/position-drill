@@ -6,7 +6,7 @@ const MAX_EVENTS = 32;
 const PAGE_SIZE = 256;
 const EVENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BAD_KEYS = new Set(["__proto__","prototype","constructor"]);
-const PATHS = new Set(["/health","/v1/session","/v1/sync"]);
+const PATHS = new Set(["/health","/v1/session","/v1/sync","/v1/account"]);
 class HttpError extends Error {
   constructor(status,code){super(code);this.status=status;this.code=code;}
 }
@@ -78,24 +78,29 @@ async function session(req,env) {
   const match=/^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("Authorization")||"");
   if(!match)fail(401,"sign_in_required");
   const hash=await tokenHash(match[1]);
-  const row=await env.DB.prepare("SELECT user_id, expires_at FROM sessions WHERE token_hash=? AND expires_at>?")
+  const row=await env.DB.prepare("SELECT s.user_id, s.expires_at, COALESCE(g.generation,'legacy') AS generation FROM sessions s LEFT JOIN account_generations g ON g.user_id=s.user_id WHERE s.token_hash=? AND s.expires_at>?")
     .bind(hash,nowSeconds()).first();
   if(!row)fail(401,"session_expired");
-  return {userId:row.user_id,hash,expiresAt:row.expires_at};
+  return {userId:row.user_id,hash,expiresAt:row.expires_at,generation:row.generation};
 }
 const INSERT_EVENT = `INSERT INTO study_events(user_id,seq,event_id,kind,position_key,study_day,correct,wrong)
 SELECT ?,COALESCE(MAX(seq),0)+1,?,?,?,?,?,? FROM study_events WHERE user_id=?
+HAVING EXISTS (SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires_at>?)
 ON CONFLICT(user_id,event_id) DO NOTHING`;
 const READ_EVENTS = `SELECT seq,event_id AS id,kind,position_key AS positionKey,study_day AS day,correct,wrong
 FROM study_events WHERE user_id=? AND seq>? ORDER BY seq LIMIT ?`;
 
 async function sync(req,env) {
   const auth=await session(req,env);
-  const {cursor,events}=validateSync(await readJson(req));
-  // The entire upload and the incremental read execute in one transaction.
-  // A repeated event is a no-op; an altered payload rolls back the batch.
-  const statements=events.map(e=>env.DB.prepare(INSERT_EVENT)
-    .bind(auth.userId,e.id,e.kind,e.positionKey,e.day,e.correct,e.wrong,auth.userId));
+  const data=await readJson(req);
+  const {cursor,events}=validateSync(data);
+  if((data.generation??"legacy")!==auth.generation)fail(409,"account_generation_changed");
+  const now=nowSeconds();
+  // Check the session inside the write transaction, not just before it:
+  // account erasure or logout may have revoked it concurrently.
+  const statements=[env.DB.prepare("SELECT user_id FROM sessions WHERE token_hash=? AND user_id=? AND expires_at>?").bind(auth.hash,auth.userId,now)];
+  for(const e of events)statements.push(env.DB.prepare(INSERT_EVENT)
+    .bind(auth.userId,e.id,e.kind,e.positionKey,e.day,e.correct,e.wrong,auth.userId,auth.hash,auth.userId,now));
   statements.push(env.DB.prepare(READ_EVENTS).bind(auth.userId,cursor,PAGE_SIZE+1));
   let result;
   try{result=await env.DB.batch(statements);}
@@ -103,6 +108,7 @@ async function sync(req,env) {
     if(String(error?.message||"").includes("EVENT_ID_CONFLICT"))fail(409,"event_id_conflict");
     throw error;
   }
+  if(!result[0].results?.length)fail(401,"session_expired");
   const rows=result.at(-1).results||[];
   const page=rows.slice(0,PAGE_SIZE);
   return {accepted:events.map(e=>e.id),events:page,
@@ -136,19 +142,36 @@ export function createHandler(verify=verifyGoogleCredential) {
         try{userId=await verify(data.credential,env.GOOGLE_CLIENT_ID);}
         catch{fail(401,"google_auth_failed");}
         const token=newSessionToken(),hash=await tokenHash(token),now=nowSeconds(),expiresAt=now+SESSION_SECONDS;
-        await env.DB.batch([
+        const result=await env.DB.batch([
+          env.DB.prepare("INSERT OR IGNORE INTO account_generations(user_id,generation) VALUES (?,?)").bind(userId,crypto.randomUUID()),
           env.DB.prepare("DELETE FROM sessions WHERE user_id=? AND expires_at<=?").bind(userId,now),
-          env.DB.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES (?,?,?)").bind(hash,userId,expiresAt)
+          env.DB.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES (?,?,?)").bind(hash,userId,expiresAt),
+          env.DB.prepare("SELECT generation FROM account_generations WHERE user_id=?").bind(userId)
         ]);
-        return response(allowed,200,{token,userId,expiresAt});
+        return response(allowed,200,{token,userId,expiresAt,generation:result.at(-1).results[0].generation});
       }
       if(path==="/v1/session"&&req.method==="GET"){
         const auth=await session(req,env);
-        return response(allowed,200,{userId:auth.userId,expiresAt:auth.expiresAt});
+        return response(allowed,200,{userId:auth.userId,expiresAt:auth.expiresAt,generation:auth.generation});
       }
       if(path==="/v1/session"&&req.method==="DELETE"){
         const auth=await session(req,env);
         await env.DB.prepare("DELETE FROM sessions WHERE token_hash=? AND user_id=?").bind(auth.hash,auth.userId).run();
+        return response(allowed,204,null);
+      }
+      if(path==="/v1/account"&&req.method==="DELETE"){
+        const auth=await session(req,env);
+        const now=nowSeconds();
+        // Require the same still-valid session for every destructive statement.
+        // Delete all account study records, generation and sessions atomically.
+        const guard="EXISTS (SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires_at>?)";
+        const result=await env.DB.batch([
+          env.DB.prepare("SELECT user_id FROM sessions WHERE token_hash=? AND user_id=? AND expires_at>?").bind(auth.hash,auth.userId,now),
+          env.DB.prepare("DELETE FROM study_events WHERE user_id=? AND "+guard).bind(auth.userId,auth.hash,auth.userId,now),
+          env.DB.prepare("DELETE FROM account_generations WHERE user_id=? AND "+guard).bind(auth.userId,auth.hash,auth.userId,now),
+          env.DB.prepare("WITH target AS MATERIALIZED (SELECT user_id FROM sessions WHERE token_hash=? AND user_id=? AND expires_at>?) DELETE FROM sessions WHERE user_id IN (SELECT user_id FROM target)").bind(auth.hash,auth.userId,now)
+        ]);
+        if(!result[0].results?.length)fail(401,"session_expired");
         return response(allowed,204,null);
       }
       if(path==="/v1/sync"&&req.method==="POST")return response(allowed,200,await sync(req,env));
