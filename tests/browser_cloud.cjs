@@ -5,8 +5,8 @@ const base=process.env.POSITION_DRILL_TEST_URL||"http://127.0.0.1:8765/";
 const api="https://position-drill-sync.nobusukeyanagi-backgammon.workers.dev";
 const sessions=new Map(),events=new Map();
 let serial=0,offline=false;
-async function setup(browser){
-  const context=await browser.newContext({viewport:{width:1280,height:900},reducedMotion:"reduce"});
+async function setup(browser,viewport={width:1280,height:900}){
+  const context=await browser.newContext({viewport,reducedMotion:"reduce"});
   await context.route(api+"/**",async route=>{
     const r=route.request(),path=new URL(r.url()).pathname,method=r.method();
     const headers={"Access-Control-Allow-Origin":new URL(base).origin,"Access-Control-Allow-Headers":"authorization,content-type","Access-Control-Allow-Methods":"GET,POST,DELETE,OPTIONS"};
@@ -63,7 +63,7 @@ async function main(){
   const browser=await chromium.launch({headless:true});
   try{
     console.log("Cloud test: opening two independent browser contexts");
-    const a=await setup(browser),b=await setup(browser);
+    const a=await setup(browser),b=await setup(browser,{width:320,height:720});
     const p=a.page,q=b.page;
     await p.evaluate(()=>persistStudyAnswer(state.current,"correct"));
     assert.equal((await total(p)).correct,1);
@@ -80,6 +80,17 @@ async function main(){
     console.log("Cloud test: historical import and second device");
     await login(q,"alice");
     await q.waitForFunction(()=>cachedTotalRecord().correct===1);
+    await accountMenu(q);
+    const layout=await q.evaluate(()=>{
+      const label=document.getElementById("cloud-account").getBoundingClientRect();
+      const group=document.querySelector(".cloud-study-buttons").getBoundingClientRect();
+      const buttons=[...document.querySelectorAll(".cloud-study-buttons button:not([hidden])")].map(e=>e.getBoundingClientRect());
+      return {below:group.top>=label.bottom, count:buttons.length,
+        oneRow:buttons.every(r=>Math.abs(r.top-buttons[0].top)<1),
+        fits:buttons.every(r=>r.left>=group.left-1&&r.right<=group.right+1)};
+    });
+    assert.deepEqual(layout,{below:true,count:3,oneRow:true,fits:true},"mobile account actions must occupy the second row");
+    await q.locator("#sort-button").click();
     console.log("Cloud test: failed request retains answer");
     offline=true;
     await p.evaluate(()=>persistStudyAnswer(state.current,"wrong"));
