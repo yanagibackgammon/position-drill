@@ -1,0 +1,63 @@
+// Diagnostic accessibility audit, external service outage and bounded long session.
+const assert=require("node:assert/strict");
+const {chromium}=require("playwright");
+const {source:axeSource}=require("axe-core");
+const base=process.env.POSITION_DRILL_TEST_URL||"http://127.0.0.1:8765/";
+const ready=p=>p.waitForFunction(()=>state.current&&document.querySelector("#board-image")?.complete&&document.querySelector("#board-image")?.naturalWidth>0);
+async function audit(page,label){
+  await page.evaluate(axeSource);
+  const result=await page.evaluate(()=>axe.run({runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21a","wcag21aa"]}}));
+  const issues=result.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>n.target)}));
+  console.log("Accessibility "+label+": "+JSON.stringify(issues));
+  // Critical machine-detectable regressions block release. Other findings
+  // are reported for review; automated checks are not WCAG certification.
+  assert.equal(issues.filter(v=>v.impact==="critical").length,0,"critical accessibility failure");
+}
+async function main(){
+  const browser=await chromium.launch({headless:true});
+  try{
+    const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:"reduce"});
+    await context.route("https://accounts.google.com/**",r=>r.abort());
+    await context.route("https://position-drill-sync.nobusukeyanagi-backgammon.workers.dev/**",r=>r.abort());
+    const page=await context.newPage(),errors=[];
+    page.on("pageerror",e=>errors.push(String(e)));
+    await page.goto(base,{waitUntil:"domcontentloaded"});await ready(page);
+    await audit(page,"desktop");
+    await page.locator("#sort-button").click();
+    await page.waitForFunction(()=>document.querySelector("#cloud-status").textContent.includes("could not load"));
+    await audit(page,"menu / external service unavailable");
+    await page.keyboard.press("Escape");
+    const session=await context.newCDPSession(page);
+    await session.send("HeapProfiler.collectGarbage");
+    const heapBefore=(await session.send("Runtime.getHeapUsage")).usedSize;
+    const start=Date.now();
+    for(let i=0;i<60;i++){
+      if(i%5===0){
+        await page.locator("#answer-button").click();
+        await page.waitForFunction(()=>state.answered);
+        await page.locator("#correct-button").click();
+        await page.waitForFunction(()=>!state.answered&&!judging);
+      }else await page.locator("#next-button").click();
+      await ready(page);
+    }
+    await session.send("HeapProfiler.collectGarbage");
+    const heapAfter=(await session.send("Runtime.getHeapUsage")).usedSize;
+    const counts=await page.evaluate(()=>({correct:cachedTotalRecord().correct,boards:boardPreloadCache.size,analysis:analysisCache.size,boardLimit:BOARD_PRELOAD_CACHE_LIMIT,analysisLimit:ANALYSIS_CACHE_LIMIT}));
+    assert.equal(counts.correct,12);
+    assert.ok(counts.boards<=counts.boardLimit&&counts.analysis<=counts.analysisLimit);
+    assert.ok(heapAfter-heapBefore<100*1024*1024,"large retained-heap regression");
+    console.log("60-question guest session with blocked Google/API: "+JSON.stringify({ms:Date.now()-start,heapBefore,heapAfter,...counts}));
+    for(const width of [320,390,430]){
+      await page.setViewportSize({width,height:844});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"narrow layout overflow");
+    }
+    await audit(page,"mobile");
+    for(const file of ["privacy.html","terms.html"]){
+      await page.goto(base+file);
+      await audit(page,file);
+    }
+    assert.deepEqual(errors,[]);
+    await context.close();
+  }finally{await browser.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1});

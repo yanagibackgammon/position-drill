@@ -33,7 +33,7 @@ function cloudRender(){
   panel.querySelector(".cloud-study-controls").hidden=!signed;
   logout.hidden=migrate.hidden=!signed;
   logout.disabled=cloudSwitching;
-  migrate.disabled=cloudSwitching||!!cloudAccount?.needsLogin;
+  migrate.disabled=cloudSwitching||!!cloudAccount?.needsLogin||!!cloudAccount?.syncPaused;
   erase.hidden=!signed||!cloudAccount.generation;
   erase.disabled=cloudSwitching||!!cloudAccount?.needsLogin||!!cloudDeleteIntent;
   document.getElementById("history-export").disabled=cloudSwitching;

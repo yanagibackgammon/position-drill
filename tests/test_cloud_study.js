@@ -51,3 +51,19 @@ assert.throws(()=>run('validateHistoryBackup({format:HISTORY_BACKUP_FORMAT,versi
 assert.throws(()=>run('validateHistoryBackup({format:HISTORY_BACKUP_FORMAT,version:1,source:"device",progress:{[k]:{correct:-1,wrong:0}},daily:{}})'));
 assert.throws(()=>run('validateHistoryBackup({format:HISTORY_BACKUP_FORMAT,version:1,source:"device",progress:{},daily:{"2026-02-30":{correct:1,wrong:0}}})'));
 assert.equal(run('historyDailyMap(s)[day].correct'),1);
+
+assert.throws(()=>run('cloudValidatedSnapshot({...blankCloudSnapshot(),base:{[k]:{correct:-1,wrong:0}}})'));
+const large=JSON.parse(run(`JSON.stringify((()=>{
+  const start=Date.now(),x=blankCloudSnapshot();
+  for(let i=0;i<50000;i++)x.base["position-"+i]={correct:2,wrong:1};
+  for(let i=0;i<4096;i++)x.pending.push({id:crypto.randomUUID(),kind:"answer",positionKey:"position-"+i,day,correct:1,wrong:0});
+  const all=x.pending.slice();
+  for(let i=0;i<all.length;i+=256){
+    const events=all.slice(i,i+256).map((e,j)=>({...e,seq:i+j+1}));
+    cloudApplyPage(x,{accepted:[],events,cursor:i+events.length,hasMore:i+events.length<all.length},i,[]);
+  }
+  const view=cloudStudyView(cloudValidatedSnapshot(x),day);
+  return {count:Object.keys(view.progress).length,daily:view.daily.correct,pending:x.pending.length,cursor:x.cursor,ms:Date.now()-start};
+})())`));
+assert.equal(large.count,50000);assert.equal(large.daily,4096);assert.equal(large.pending,0);assert.equal(large.cursor,4096);
+console.log("Large account aggregate fixture:",large);

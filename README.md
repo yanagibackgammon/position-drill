@@ -111,138 +111,44 @@ Priority (first matching condition wins):
 
 These are deterministic structural heuristics, not definitive strategic intent. The historical independent feature tags (including Closeout and overlapping Race/Bear-off) remain internal for Similar; the primary filter never uses them as multiple classifications. Existing Closeout filter preferences migrate to Blitz. No study-record or position identifiers change. CI audits every published question, reports old overlap counts, new primary counts by decision type, and sample IDs, and blocks release if any valid question lacks a unique primary type.
 
-## Progress persistence
+## Study history
 
-Progress is stored locally in the browser.
+Guest data is stored in IndexedDB with a compatible localStorage mirror. Google sign-in is optional. Signed-in accounts use isolated D1 event history plus an account-specific local aggregate and durable outbox. No automatic guest import. Sync batches contain up to 32 immutable events; repeated IDs are idempotent. Unsent answers are retained through outages. Empty background tabs do not poll. Account deletion requires typing DELETE and fresh Google authentication, revokes all sessions, and changes the generation on subsequent login.
 
-- New answers: atomic IndexedDB transaction for progress and daily totals
-- Compatible localStorage mirror and fallback, with Web Locks where available
-- Stable progress keys are preserved across normal rebuilds
-- Clearing browser/site data, changing browser/device/origin, or changing the underlying position identity can separate/reset progress
+Study days use the answering device's local date with a 04:00 boundary. Across time zones, the same instant may have different study-day labels. Total is computed from unique stable keys in the current published dataset; removed positions' records are retained in storage and JSON backups and reappear if the same key returns. Settings and filters remain device-local.
 
-## Build and deployment
+Export history saves portable versioned JSON without session tokens or Google IDs. It includes current cached counts and valid pending answers. Device restore keeps per-position maximum counts and latest daily record; cloud restore is restricted to an empty synchronized account and retains all exported daily totals. Do not restore overlapping aggregate history into a populated cloud account. Backups are private files, not repository assets.
 
-Pushes to `main`, manual workflow runs, and the daily schedule run `.github/workflows/deploy.yml`.
+## Build and release
 
-The workflow:
+- Add only shareable XG/XGP files to `positions/`. Main pushes and the daily 03:00 JST build regenerate all validated datasets and publish GitHub Pages.
+- Use `python scripts/build.py` (single entrypoint). The private render cache reuses only content-identical SVG inputs. Full source parsing, source-date validation, deduplication, quality audit and index/chunk reconstruction run every build.
+- Keep original progress keys and the historical source upload-date migration from `imports/` to `positions/`. The compact columnar index and 12-position analysis chunks retain compatibility fallbacks; do not remove them without a tested migration.
+- The public allowlist permits only assembled UI, legal pages, release metadata, generated datasets and content-addressed SVGs. Release checks enforce content hashes and gzip budgets.
+- GitHub Actions performs Python/JS tests, real Chromium desktop/mobile, Firefox and WebKit tests, accessibility diagnostics, storage/retry/compatibility tests and a mock OAuth/API end-to-end suite. Browser timings are local CI measurements, not live-network guarantees.
+- Cloudflare Workers Builds separately deploys `cloudflare/` to production. `npm ci` uses the committed lockfile. The API test workflow checks SQLite fixtures, signed JWT validation, migrations and a Wrangler dry run, not a live deployment.
+- `production-health.yml` verifies public Pages hashes, Worker API features and D1 schema every six hours and after a successful Pages release. `dependency-audit.yml` and Dependabot check dependency health; no automatic merge.
 
-1. Checks out the full Git history (`fetch-depth: 0`)
-2. Checks JavaScript/Python syntax
-3. Runs Python/JavaScript regression tests for cube legality, Take/Double orientation, Review/New filtering, DMP/Unlimited conventions, and move notation
-4. Runs `python scripts/build.py`
-5. Deduplicates identical parsed matches
-6. Validates generated position IDs, decision kinds, image references, error values, New flags, and Take/Pass cube legality
-7. Uploads `dist/` as the GitHub Pages artifact
-8. Deploys GitHub Pages
+### Source ownership
 
-The app loads a compact columnar `data/index-v2.json` containing question/filter fields only, with shared string tables. Analysis restores the original fields in content-addressed chunks of up to 12 positions. The previous `data/index.json` and full dataset remain compatible fallbacks. An optional single IndexedDB snapshot is checked against the manifest on a warm start; restricted storage falls back to normal network loading. Speculative preloading adapts to Save-Data and slow connections. `data/manifest.json` is revalidated every five minutes, on tab activation and when the connection returns; the index is fetched again only when needed. The full `data/positions.json` remains available as a compatibility fallback. Board images are content-addressed and identical diagrams are deduplicated. Current and upcoming analysis and board images are preloaded, static filters and sort order are cached, and totals update incrementally. Local storage keys are unchanged; backup writes are coalesced. The public user guide has been retired.
+`src/assets.json` defines build-time assembly order. Edit owning fragments, not generated `dist/`. The app retains its single-request classic-script design.
 
-## Local checks
-
-```bash
-node tests/frontend_source.js > /tmp/position-drill-app.js
-node --check /tmp/position-drill-app.js
-python -m compileall -q scripts
-python -m unittest discover -s tests -p "test_*.py"
-node tests/test_app_logic.js
-node tests/test_study_storage.js
-python scripts/build.py
-```
-
-## Maintenance rules
-
-- Treat the current UI design and interaction behavior as a compatibility contract unless a change is explicitly requested.
-- `tests/test_ui_contract.py` protects the settled design tokens and Sort modal conventions.
-- `tests/test_repo_contract.py` prevents known Match Replay-only paths/entrypoint markers from being mixed into this repository.
-- Do not add another build script at the repository root. Use `scripts/build.py`.
-- Do not commit `dist/`, `__pycache__/`, or `.pyc` files.
-- Do not keep two filenames for the same parsed XG match.
-- Keep `LICENSES/xgread-LICENSE.txt` while `vendor/xgread/` is bundled.
-- Keep the favicon/apple-touch-icon files referenced from `index.html`.
-- Preserve the existing browser storage keys unless an intentional migration is implemented.
-
-Study history: existing storage keys are retained. New answers are committed together with today's totals in an IndexedDB read/write transaction; Web Locks serialize local-storage fallback where supported. A tab refreshes displayed counts on storage events. If both persistence mechanisms fail, a warning is shown and the session retains the answer in memory. Previously loaded analysis is backed up in a bounded eight-chunk cache, separate from study history. Offline access to uncached diagrams is not guaranteed. Network refresh failures use bounded 15/30/60-second retry delays.
-
-### Frontend source ownership
-
-Edit the owning fragment, not the generated `dist/app.js`. The fragments share application state and are assembled at build time in manifest order, preserving the single-request classic-script deployment and browser compatibility. This is build-time modularization, not native ES module isolation. CSS is assembled in its original cascade order. Neither source fragments nor the assembly manifest are published as additional assets.
-
-| Fragment | Responsibility |
+| Component | Responsibility |
 |---|---|
-| `src/js/core.js` | Shared constants, state and DOM references |
-| `src/js/storage.js` | Browser storage, study persistence and progress identity |
-| `src/js/filters.js` | Position classification, filters and ordering |
-| `src/js/similarity.js` | Original-board feature extraction and Similar ranking |
-| `src/js/boards.js` | Board URLs, cache and adaptive preloading |
-| `src/js/analysis.js` | Analysis formatting, PIP counts and markup |
-| `src/js/records.js` | Study totals and daily counters |
-| `src/js/drill.js` | Question display, candidate selection and judging |
-| `src/js/controls.js` | Selectors, sort menu and browser events |
-| `src/js/data.js` | Dataset validation, network and recovery |
-| `src/js/startup.js` | Application startup and lifecycle |
+| core / storage / records | Constants, browser durability, stable keys and totals |
+| cloud-study / cloud-sync | Account snapshot validation and outbox; transport and retries |
+| cloud-auth / cloud-menu | Identity, erasure, session and menu lifecycle |
+| history-backup | Portable export and safe restore |
+| filters / similarity | Primary type classification, filters and ranking |
+| boards / analysis / drill | Diagram loading, analysis and judging |
+| controls / data / startup | Selectors, network/cache recovery, initialization |
+| scripts/build.py / dataset.py / quality.py / boards.py | Data generation and validation |
 
-Public data compatibility files remain intentionally until mixed-version behavior has been verified. Do not delete old schema fallbacks solely to reduce output size.
+## Operations and final scope
 
-### Data quality gate
+- [Cloud operations and recovery](docs/CLOUD-OPERATIONS.md)
+- [API and D1 contract](docs/API.md)
+- [Fixed final 43-item checklist](docs/FINAL-43.md)
+- [Privacy Policy](https://yanagibackgammon.github.io/position-drill/privacy.html) and [Terms of Use](https://yanagibackgammon.github.io/position-drill/terms.html)
 
-`scripts/quality.py` audits generated positions, content-addressed SVG references, candidate ranks and equity differences, PIP counts, and Take/Pass orientation. Every compact question plus its analysis chunk must reconstruct the original row exactly. Definite structural failures stop publication so the previous Pages release remains available; uncertain source semantics (e.g. unmatched recorded move replay, probability vector anomalies, repeated historical XGIDs) are counted separately in CI logs and are not silently deleted. Primary types and internal feature tags remain structural heuristics, not definitive strategic classifications.
-
-### Interaction and accessibility
-
-The current visual design and visible backgammon terms are retained. Native pinch zoom is allowed; selector swipes cancel synthetic clicks and reset on touch cancellation. Keyboard shortcuts (when focus is not on another interactive control): Enter/Space = CHECK, 1/C = correct, 2/W = incorrect, N/Right Arrow = SKIP, P = pip counts, F = filters, Escape = close filters. Arrow keys cycle a focused decision/match selector. The filter panel is nonmodal (desktop interaction outside it is allowed). Focus indicators, concise live announcements, original-position text equivalents and reduced-motion preferences are supported. Candidate result boards announce the action and known pip counts, not an inferred checker arrangement. Search metadata and social sharing metadata use the existing icon.
-
-### Release quality and incremental rendering
-
-The build keeps a private, compressed SQLite render cache in `.build-cache/`; GitHub Actions restores it by renderer revision and source collection. Only identical render inputs are reused. Parsing, data generation, source dates, and full quality validation still run on every build. The release checker restricts public paths to the approved static UI, generated datasets and hashed SVGs, validates content hashes and manifest references, and enforces gzip and site-size budgets. Source player names and source filenames remain public under the existing configuration (`anonymizeOpponents: false`); only publish sources that may be shared. The test dependency is pinned and used only in CI. A local Chromium smoke test must pass desktop/mobile interactions, all three decision types, study persistence, concurrent tab writes, warm-start caching and 50,000-row decoding before the Pages artifact can be uploaded. Timings are local CI measurements, not production-network guarantees. If any gate fails, correct the cause and rerun the workflow; the previous successful Pages deployment remains in place. See the GitHub Actions summary for the measured performance values.
-
-The first full Chromium release gate (#391) passed: local cold board display 162 ms, warm 70 ms, CHECK 37 ms, SKIP 38 ms, and 50,000-row index decoding 54 ms. Warm index downloads: zero. These are single-run local CI measurements, not production latency. Recovery tests simulate a version update and mismatch, offline cached data, corrupted IndexedDB index, quota denial, retry after analysis failure and stale in-flight analysis. The stress suite also exercises filtering, natural sorting and record/count updates on 50,000 rows; Chromium heap values are diagnostic only, not a memory-leak certification.
-
-Cross-engine compatibility: Firefox and WebKit (Playwright engine builds, not physical Safari/iOS devices) run a smaller browser smoke suite in addition to the full Chromium suite. The first warm rendering run (#392) restored all 34,864 cached SVGs; full data and release validation passed, but the extended test harness attempted to continue an already handled route and blocked publication. The corrected test intercepts one known chunk, fulfills it once, and awaits completion before removing interception. Browser focus is captured before the judge buttons are disabled.
-
-### Final acceptance baseline
-
-The agreed 50 improvement items were closed on 2026-12-11. [Workflow #394](https://github.com/yanagibackgammon/position-drill/actions/runs/48732311817) passed every release gate and deployed successfully.
-
-| Metric | Verified baseline |
-|---|---:|
-| Source XG/XGP files | 1,245 |
-| Published positions | 4,529 |
-| Candidate boards checked | 25,806 |
-| Unique SVGs checked / render cache hits | 34,864 / 34,864 |
-| Structural errors | 0 |
-| Known repeated-identity review notes | 1 |
-| Full JSON / compact index (bytes) | 20,300,908 / 1,737,616 |
-| Cold / warm board display (local Chromium) | 130 / 62 ms |
-| CHECK / SKIP (local Chromium) | 48 / 38 ms |
-| 50k decode / filter-sort-count stress | 57 / 123 ms |
-| Warm index requests | 0 |
-
-The source root was renamed from `imports/` to `positions/` without modifying the XG/XGP source files, relative paths, position identities or browser storage keys. [Workflow #396](https://github.com/yanagibackgammon/position-drill/actions/runs/48735598511) passed the full pre/post-migration dataset comparison (excluding only clock-dependent `isNew`). The one-time migration checker was retired after successful verification. The historical upload-date preservation logic and its regression test remain necessary and must be retained.
-
-### Ongoing maintenance
-
-- Add or update shareable XG/XGP files under `positions/`; the existing main-push and daily scheduled workflow builds, verifies and deploys the site.
-- Keep the established UI, question semantics, historical storage keys and compatibility datasets. Do not remove them without a separately justified, tested migration.
-- On a failed workflow, investigate the first failing gate; do not bypass tests to publish. The previous successful release remains available.
-- Compare local CI performance and quality counts to the baseline, accounting for dataset growth and runner variability. Reopen work only for observed defects, material regressions, new requirements or dependency/security issues.
-- Structural data errors, missing assets, persistence regressions and failed browser smoke tests are release blockers. The known repeated historical XGID is intentionally retained as a review note.
-
-The acceptance scope does not include physical-device testing, formal accessibility certification, full offline navigation, comprehensive memory-leak certification or public-network performance measurements. Completion does not guarantee absence of every defect.
-
-### Optional cloud synchronization
-
-The Workers API is separate from the existing GitHub Pages release. Its configured name is `position-drill-sync` and the D1 binding is `DB`. The Google OAuth client ID, database ID and allowed website origin are public configuration, not credentials. Do not commit Cloudflare API tokens, Google client secrets, session tokens or local environment files.
-
-Connect the existing GitHub repository to Workers Builds, production branch `main`, root directory `cloudflare`, Worker name `position-drill-sync`, deploy command `npm run deploy`. Use Node 24, install dependencies, and restrict automatic builds to `cloudflare/**` where possible; disable preview deployments because they must not write to production D1. The deploy script runs tests, applies tracked D1 migrations, then deploys the Worker. `GET /health` checks the deployed API version without querying D1. The website continues to work without the API. The backend was deployed successfully on 2026-12-12. The frontend enables optional sign-in on the normal public URL as well as the former `?sync=1` URL. Both use the same origin, D1 database and account storage; no migration or new import is required when switching URLs. Google Identity Services is loaded only when a signed-out user opens the menu. Google OAuth project publication and eligibility for accounts outside the owner's tests remain separately managed in Google Cloud.
-
-API v1: POST /v1/session with a GIS ID token as `credential` issues a 30-day random bearer token; GET /v1/session validates it, DELETE revokes that device's token. Google signatures and claims are verified with jose and Google JWKS; only the verified Google subject identifies an account. Tokens are stored as SHA-256 hashes in D1. All private calls require the configured Origin and authenticated session. POST /v1/sync takes {cursor,events} with at most 32 immutable UUID events and returns accepted IDs, up to 256 account-local events in sequence order, cursor and hasMore. Repeated identical events are idempotent; a conflicting ID aborts the batch. SQL queries are parameterized and scoped to the authenticated user. Clients must retain pending events until acknowledged, and apply fetched events and cursor atomically. The server does not trust client-provided account IDs. Authenticated clients may submit only their own study counts; this is not a verified competitive ranking system.
-
-The client retains a separate guest store and one local store/outbox per account, keep the existing progress keys, never silently import guest data or copy it into another account. Ordinary answer events contain one correct/wrong increment plus a position key and the existing local 04:00-based study day. Optional explicitly approved historical import events are absolute baseline counts (legacy-progress per key, legacy-daily per day), not new answer increments. Fold legacy values by component-wise maximum per key/day, then add unique post-migration answer events. This avoids automatic historical double counting but can undercount genuinely independent pre-sync answers on multiple devices; preserve original local backups and explain the choice before import. The site places account controls at the bottom of the hamburger menu, after Folders and lazily loads Google Identity Services when a signed-out user opens the menu. The official Google sign-in button is displayed directly without a preliminary button. The closed hamburger shows the signed-in Google profile photo (or a generic account icon when unavailable). Its allowlisted HTTPS Google image URL is extracted from the ID token only after server validation of that token, checked against the verified subject, and kept locally in sessionStorage; it is not stored in D1. An existing session created before this feature may require signing in again to obtain the picture. Routine synchronization text is hidden, while pending counts and errors remain visible in the account menu. The menu still opens from the account icon and uses the existing close icon. Session tokens are kept in sessionStorage (reloads retain the session; a closed tab may require sign-in again). Account-specific IndexedDB stores contain confirmed aggregates, a cursor and a durable outbox. Every new answer is saved locally before advancing; a failed IDB write keeps the question open. The client sends at most 32 events per request, retries after failures, and removes pending IDs only when the corresponding server event is applied in the same IDB transaction as the cursor. Cross-tab changes are signaled without putting private study history in localStorage. Import device history is optional and leaves original guest data intact. Unit tests and real-browser tests with a mock Google/API boundary are release gates, not live OAuth verification. Account erasure is explicitly confirmed by typing DELETE. DELETE /v1/account removes the account's active D1 records, generation and all sessions atomically; a new generation after re-login prevents stale account caches being uploaded again. Existing migrated accounts retain the legacy generation until deleted. Other devices must reconnect and sign in to reset their old account cache; guest data is never erased automatically. The public privacy policy is linked at the bottom of the menu. Configure the OAuth consent screen with that URL, review applicable privacy obligations and monitor Workers/D1 usage in the Cloudflare dashboard. No production account data is erased by automated tests. The free plan can reject requests at quota limits; the client must retain unsent answers on any error.
-
-
-### Cloud operation checklist
-
-- Deployment: check the Worker build and migration logs separately from GitHub Pages. GET https://position-drill-sync.nobusukeyanagi-backgammon.workers.dev/health must include account-erasure and generation-bound-sync. This endpoint does not prove D1 availability; confirm real sign-in, one answer, and synchronization in two devices using a test account. Do not test deletion with valuable production history. Use the public privacy URL https://yanagibackgammon.github.io/position-drill/privacy.html in Google Cloud's consent-screen settings.
-- Free-tier operation: review Worker requests/errors and D1 rows read/written/storage in the Cloudflare dashboard. Keep existing free plan; investigate abnormal usage or sustained 429/503 before considering any paid upgrade. D1 daily limits reset at 00:00 UTC (09:00 JST); the Worker returns Retry-After for recognized quota errors. See https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/.
-- Abuse control: the Worker rate-limiting bindings constrain sign-in attempts (20/minute per source address) and authenticated sync (120/minute per account) per Cloudflare location; these are approximate, not global hard limits. No raw identifiers or payloads in application error logs. Monitor status counts and sanitized quota warnings. See https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/.
-- Recovery: never clear browser storage to fix an ordinary sync outage; pending answers are durable. For a confirmed erasure, clear local copies on other devices or reauthenticate to the new account generation. Sign-out preserves guest and account history. Empty polling no longer rewrites IndexedDB; background idle tabs pause polling, and large queues continue in bounded short bursts. No automatic paid-plan change.
+Preserve current UI design, decision semantics, storage keys and dataset compatibility. Features 44–50 are explicitly deferred. Do not commit generated output, credentials, backups, or source files without publication rights. Source filenames and opponent names remain public under the existing `anonymizeOpponents: false` configuration; an owner rights review is necessary. Keep the vendored reader's license. No paid-plan change, domain migration or live account deletion is part of maintenance.

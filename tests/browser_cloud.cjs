@@ -1,6 +1,7 @@
 // Real browser/IndexedDB; mock Google and the deployed API at the network boundary.
 const assert=require("node:assert/strict");
 const {chromium}=require("playwright");
+const fs=require("node:fs/promises");
 const base=process.env.POSITION_DRILL_TEST_URL||"http://127.0.0.1:8765/";
 const api="https://position-drill-sync.nobusukeyanagi-backgammon.workers.dev";
 const sessions=new Map(),events=new Map(),generations=new Map();
@@ -178,7 +179,11 @@ async function main(){
     await sync(p);
     assert.deepEqual(await total(p),{correct:2,wrong:1});
     console.log("Cloud test: portable history and restore guard");
-    const backup=await p.evaluate(()=>makeHistoryBackup());
+    const downloadPromise=p.waitForEvent("download");
+    await p.locator("#history-export").click();
+    const downloaded=await downloadPromise;
+    const backup=JSON.parse(await fs.readFile(await downloaded.path(),"utf8"));
+    await p.waitForFunction(()=>!cloudSwitching);
     assert.equal(backup.source,"cloud");
     assert.equal(Object.values(backup.progress).reduce((n,r)=>n+r.correct,0),2);
     assert.ok(!JSON.stringify(backup).includes(await p.evaluate(()=>cloudAccount.token)));
@@ -203,7 +208,9 @@ async function main(){
     assert.deepEqual(await total(p),{correct:0,wrong:0},"initiating device is also reset");
     assert.equal(events.get("222").length,1,"other account untouched");
     await p.waitForFunction(()=>!cloudBusy&&!cloudSwitching);
-    await p.evaluate(b=>restoreHistoryBackup(b),backup);
+    await accountMenu(p);
+    await p.locator("#history-backup-file").setInputFiles({name:"history.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(backup))});
+    await p.waitForFunction(()=>!cloudSwitching&&cachedTotalRecord().correct===2);
     await sync(p);
     assert.deepEqual(await total(p),{correct:2,wrong:1},"empty cloud backup restored");
     await sync(q);

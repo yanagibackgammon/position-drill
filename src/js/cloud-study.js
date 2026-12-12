@@ -244,7 +244,7 @@ function cloudLegacyEvents(progress,daily,snapshot,positions){
 }
 async function cloudImportGuest(){
   const account=cloudAccount;
-  if(!account||account.needsLogin||cloudSwitching||judging)return;
+  if(!account||account.needsLogin||account.syncPaused||cloudSwitching||judging)return;
   if(!window.confirm("Copy device-only history into this Google account? Historical counts from different devices are combined by the higher count per position and result, not added. Your original device-only history stays intact."))return;
   cloudSwitching=true;cloudRender();
   try{

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { generateKeyPair, SignJWT } from "jose";
-import { verifyGoogleCredential,tokenHash } from "../src/auth.mjs";
+import { verifyGoogleCredential,verifyGoogleClaims,tokenHash } from "../src/auth.mjs";
 import { createHandler } from "../src/worker.mjs";
 
 const origin="https://yanagibackgammon.github.io";
@@ -37,7 +37,7 @@ function fixture(){
   }
   const login=async who=>{const nonce=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");const r=await call("/v1/session","POST",{credential:who+":"+nonce,nonce});assert.equal(r.status,200);const result=await r.json();generations.set(result.token,result.generation);return result;};
   const send=async(token,events=[],cursor=0)=>{const r=await call("/v1/sync","POST",{cursor,events,generation:generations.get(token)},token);assert.equal(r.status,200);return r.json();};
-  return {sql,call,login,send,env};
+  return {sql,call,login,send,env,handler};
 }
 const event=(overrides={})=>({id:crypto.randomUUID(),kind:"answer",positionKey:"xgid:checker:TEST",day:"2026-12-12",correct:1,wrong:0,...overrides});
 
@@ -47,6 +47,8 @@ test("Google signature, audience, issuer, expiry and subject validation",async()
     .setProtectedHeader({alg:"RS256"}).setIssuer("https://accounts.google.com")
     .setAudience(audience).setIssuedAt().setExpirationTime("5m").sign(privateKey);
   assert.equal(await verifyGoogleCredential(await sign(),audience,publicKey),"123456");
+  const nonce="a".repeat(64);
+  assert.equal((await verifyGoogleClaims(await sign({nonce}),audience,publicKey)).nonce,nonce);
   await assert.rejects(verifyGoogleCredential(await sign(),"wrong",publicKey));
   await assert.rejects(verifyGoogleCredential(await sign({sub:"bad"}),audience,publicKey));
   await assert.rejects(verifyGoogleCredential(await sign({azp:"wrong"}),audience,publicKey));
@@ -175,5 +177,52 @@ test("cursor mismatch after restore rejects writes and preserves existing data",
   assert.equal((await call("/v1/sync","POST",{cursor:99,events:[event()],generation:a.generation},a.token)).status,409);
   assert.equal((await send(a.token)).events.length,1);
   assert.equal((await call("/health/db","GET",undefined,undefined,null)).status,200);
+  sql.close();
+});
+
+test("simulated concurrent erasure revokes an already authenticated upload before its write batch",async()=>{
+  const {sql,call,login,send,env}=fixture();
+  const a=await login("alice"),b=await login("alice");
+  await send(a.token,[event()]);
+  const original=env.DB.batch;let first=true;
+  env.DB.batch=async statements=>{
+    if(first){first=false;
+      assert.equal((await call("/v1/account","DELETE",undefined,a.token)).status,204);}
+    return original.call(env.DB,statements);
+  };
+  const result=await call("/v1/sync","POST",{cursor:0,events:[event()],generation:b.generation},b.token);
+  assert.equal(result.status,401);
+  env.DB.batch=original;
+  const fresh=await login("alice");
+  assert.equal((await send(fresh.token)).events.length,0);
+  sql.close();
+});
+test("large account pagination, duplicate retry, bounded cleanup and maintenance gate",async()=>{
+  const {sql,call,login,send,env,handler}=fixture();
+  const a=await login("alice");
+  const started=performance.now(),events=Array.from({length:4096},()=>event());
+  for(let i=0;i<events.length;i+=32)await send(a.token,events.slice(i,i+32));
+  let cursor=0,seen=[];
+  for(;;){
+    const p=await send(a.token,[],cursor);
+    seen.push(...p.events.map(e=>e.id));cursor=p.cursor;
+    if(!p.hasMore)break;
+  }
+  assert.deepEqual(seen,events.map(e=>e.id));assert.equal(cursor,4096);
+  await send(a.token,events.slice(0,32),cursor);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM study_events WHERE user_id=?").get(a.userId).n,4096);
+  console.log("4096-event SQLite fixture duration ms:",Math.round(performance.now()-started));
+  const b=await login("bob");
+  sql.prepare("UPDATE sessions SET expires_at=0 WHERE token_hash=?").run(await tokenHash(b.token));
+  sql.prepare("UPDATE credential_uses SET expires_at=0").run();
+  await handler.scheduled({},env);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM credential_uses").get().n,0);
+  assert.equal((await call("/v1/session","GET",undefined,b.token)).status,401);
+  assert.equal((await call("/v1/session","GET",undefined,a.token)).status,200);
+  env.SYNC_MAINTENANCE="true";
+  assert.equal((await call("/health/db","GET",undefined,undefined,null)).status,503);
+  assert.equal((await call("/v1/sync","POST",{cursor,events:[event()],generation:a.generation},a.token)).status,503);
+  delete env.SYNC_MAINTENANCE;
+  assert.equal((await send(a.token,[],cursor)).cursor,cursor);
   sql.close();
 });
