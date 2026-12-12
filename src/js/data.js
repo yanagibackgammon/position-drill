@@ -241,11 +241,15 @@ async function syncPositions({ initial = false, payload = null } = {}) {
   const previousId = previous?.id || null;
   state.positions = (payload.positions || []).filter((position) => decisionKind(position));
   totalCache = null;
-  const availableFolders = new Set(availableFolderFilters());
-  const validFolderFilters = state.folderFilters.filter((filter) => availableFolders.has(filter));
-  if (validFolderFilters.length !== state.folderFilters.length) {
-    state.folderFilters = validFolderFilters;
-    saveSettings();
+  // A fresh/default session has no folder selection to validate. Avoid
+  // building and sorting the entire folder catalog on the first render.
+  if (state.folderFilters.length) {
+    const availableFolders = new Set(availableFolderFilters());
+    const validFolderFilters = state.folderFilters.filter((filter) => availableFolders.has(filter));
+    if (validFolderFilters.length !== state.folderFilters.length) {
+      state.folderFilters = validFolderFilters;
+      saveSettings();
+    }
   }
   migrateProgressKeys();
   ensureDailyRecord({ seedFromTotal: !state.daily?.day });
