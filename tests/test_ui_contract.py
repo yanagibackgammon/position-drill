@@ -86,6 +86,9 @@ class UIContractTests(unittest.TestCase):
         self.assertNotIn('id="cloud-study"', INDEX.split("</main>", 1)[0])
         self.assertRegex(INDEX, r'(?s)data-sort-section="folder".*?</details>\s*<section id="cloud-study".*?</section>\s*</div>\s*</div>\s*</div>')
         self.assertNotIn('id="cloud-sync"', INDEX)
+        self.assertNotIn('class="cloud-study-note"', INDEX)
+        self.assertIn('id="cloud-menu-photo"', INDEX)
+        self.assertIn('referrerpolicy="no-referrer"', INDEX)
         for key in ("signin", "import", "signout", "google-button", "status"):
             self.assertEqual(INDEX.count(f'id="cloud-{key}"'), 1)
 

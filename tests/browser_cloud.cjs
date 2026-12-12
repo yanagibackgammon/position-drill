@@ -4,9 +4,12 @@ const {chromium}=require("playwright");
 const base=process.env.POSITION_DRILL_TEST_URL||"http://127.0.0.1:8765/";
 const api="https://position-drill-sync.nobusukeyanagi-backgammon.workers.dev";
 const sessions=new Map(),events=new Map();
+const picture="https://lh3.googleusercontent.com/mock-profile";
+const credential=who=>["eyJhbGciOiJSUzI1NiJ9",Buffer.from(JSON.stringify({sub:who==="alice"?"111":"222",picture:who==="alice"?picture:"https://example.invalid/not-google"})).toString("base64url"),"test"].join(".");
 let serial=0,offline=false;
 async function setup(browser,viewport={width:1280,height:900}){
   const context=await browser.newContext({viewport,reducedMotion:"reduce"});
+  await context.route(picture,route=>route.fulfill({status:200,contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="blue"/></svg>'}));
   await context.route(api+"/**",async route=>{
     const r=route.request(),path=new URL(r.url()).pathname,method=r.method();
     const headers={"Access-Control-Allow-Origin":new URL(base).origin,"Access-Control-Allow-Headers":"authorization,content-type","Access-Control-Allow-Methods":"GET,POST,DELETE,OPTIONS"};
@@ -14,7 +17,7 @@ async function setup(browser,viewport={width:1280,height:900}){
     if(method==="OPTIONS")return finish(204,null);
     if(offline)return finish(503,{error:"offline"});
     if(path==="/v1/session"&&method==="POST"){
-      const userId=r.postDataJSON().credential==="alice"?"111":"222";
+      const userId=JSON.parse(Buffer.from(r.postDataJSON().credential.split(".")[1],"base64url").toString()).sub;
       const token=(++serial).toString(16).padStart(64,"0"),expiresAt=Math.floor(Date.now()/1000)+86400;
       sessions.set(token,{userId,expiresAt});return finish(200,{userId,token,expiresAt});
     }
@@ -53,7 +56,7 @@ const sync=async p=>{
   await p.waitForFunction(()=>!cloudBusy);
 };
 const login=async(p,who)=>{
-  await p.evaluate(w=>cloudSignIn(w),who);
+  await p.evaluate(token=>cloudSignIn(token),credential(who));
   await p.waitForFunction(id=>cloudAccount?.userId===id&&!cloudSwitching,who==="alice"?"111":"222");
   await sync(p);
 };
@@ -70,8 +73,18 @@ async function main(){
     console.log("Cloud test: guest isolation and first sign-in");
     await accountMenu(p);
     assert.ok(await p.locator("#cloud-signin").isVisible());
+    assert.equal(await p.locator("#cloud-status").isVisible(),false,"no routine guest explanation");
+    assert.equal(await p.locator("#cloud-menu-avatar").isVisible(),false);
     await login(p,"alice");
     assert.equal((await total(p)).correct,0,"guest not uploaded automatically");
+    await p.waitForFunction(()=>cloudNotice==="Synced");
+    assert.equal(await p.locator("#cloud-status").isVisible(),false,"no routine synced message");
+    await p.locator("#sort-button").click();
+    await p.locator("#cloud-menu-photo").waitFor({state:"visible"});
+    assert.equal(await p.locator("#cloud-menu-photo").getAttribute("src"),picture);
+    assert.equal(await p.locator("#sort-button .menu-toggle-icon").isVisible(),false);
+    await accountMenu(p);
+    assert.equal(await p.locator("#cloud-menu-avatar").isVisible(),false,"menu keeps the close icon");
     await accountMenu(p);
     await p.locator("#cloud-import").click();
     await p.waitForFunction(()=>!cloudSwitching);
@@ -107,12 +120,16 @@ async function main(){
     // Reload preserves account and local cache; no guest overwrite.
     await p.reload({waitUntil:"domcontentloaded"});
     await p.waitForFunction(()=>cloudAccount?.userId==="111"&&!cloudSwitching&&cachedTotalRecord().correct===2);
+    await p.locator("#cloud-menu-photo").waitFor({state:"visible"});
     await accountMenu(p);
     await p.locator("#cloud-signout").click();
     await p.waitForFunction(()=>!cloudAccount&&!cloudSwitching);
     assert.deepEqual(await total(p),{correct:1,wrong:0});
+    assert.equal(await p.locator("#cloud-menu-avatar").getAttribute("hidden"),"");
+    assert.equal(await p.locator("#cloud-menu-photo").getAttribute("src"),null);
     await login(p,"bob");
     assert.deepEqual(await total(p),{correct:0,wrong:0});
+    assert.equal(await p.locator("#cloud-menu-photo").getAttribute("src"),null,"non-Google image must not load");
     await p.evaluate(()=>persistStudyAnswer(state.current,"wrong"));
     await sync(p);
     assert.equal((await total(p)).wrong,1);

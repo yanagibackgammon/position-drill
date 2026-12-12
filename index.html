@@ -59,7 +59,7 @@
           </button>
         </div>
 
-        <button id="sort-button" type="button" class="menu-bar-cell sort-button" aria-haspopup="dialog" aria-keyshortcuts="F" aria-controls="folder-modal" aria-expanded="false" aria-label="Open sort and filter menu"><span class="menu-toggle-icon" aria-hidden="true"><i></i><i></i><i></i></span></button>
+        <button id="sort-button" type="button" class="menu-bar-cell sort-button" aria-haspopup="dialog" aria-keyshortcuts="F" aria-controls="folder-modal" aria-expanded="false" aria-label="Open sort and filter menu"><span class="menu-toggle-icon" aria-hidden="true"><i></i><i></i><i></i></span><span id="cloud-menu-avatar" class="cloud-menu-avatar" aria-hidden="true" hidden><svg viewBox="0 0 32 32" width="32" height="32" fill="currentColor"><circle cx="16" cy="11" r="5"/><path d="M6 27v-2a10 10 0 0 1 20 0v2z"/></svg><img id="cloud-menu-photo" alt="" width="32" height="32" referrerpolicy="no-referrer" hidden></span></button>
       </div>
     </section>
 
@@ -214,8 +214,7 @@
             </div>
           </div>
           <div id="cloud-google-button"></div>
-          <p id="cloud-status" role="status" aria-live="polite"></p>
-          <p class="cloud-study-note">Cloud sync (beta): Google sign-in identifies your account. Your answer counts and study dates are stored in Cloudflare. Device-only history is not uploaded unless you choose Import device history. Signing out does not delete cloud history. Pending answers remain on this browser until synchronized. Sign in again to recover them.</p>
+          <p id="cloud-status" role="status" aria-live="polite" hidden></p>
         </section>
       </div>
     </div>

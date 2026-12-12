@@ -1228,3 +1228,10 @@ body.folder-modal-open { overflow: hidden; }
 .cloud-study-controls button:disabled { opacity: .55; cursor: default; }
 #cloud-google-button:not(:empty) { margin-top: 8px; max-width: 100%; }
 .cloud-study p { margin: 6px 0 0; line-height: 1.5; overflow-wrap: anywhere; }
+
+/* A signed-in profile replaces the closed hamburger, not its hit target.
+   Keep the existing close (X) affordance while the menu is open. */
+.cloud-menu-avatar { position: relative; display: inline-flex; width: 32px; height: 32px; flex: 0 0 32px; align-items: center; justify-content: center; border-radius: 50%; overflow: hidden; background: var(--line); color: var(--white) !important; }
+.cloud-menu-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.sort-button.has-account-avatar:not(.is-open) .menu-toggle-icon { display: none; }
+.sort-button.is-open .cloud-menu-avatar { display: none; }

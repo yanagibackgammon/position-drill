@@ -152,14 +152,35 @@ function cloudSessionShape(v){
   return cloudMap(v)&&typeof v.userId==="string"&&/^[0-9]{1,255}$/.test(v.userId)&&
     typeof v.token==="string"&&/^[0-9a-f]{64}$/.test(v.token)&&Number.isSafeInteger(v.expiresAt);
 }
+// The server has already verified this exact Google ID token. The browser
+// reads its picture claim only for presentation; it never derives identity
+// or authorization from an unverified token. No image URL is stored in D1.
+function cloudSafePicture(value){
+  if(typeof value!=="string"||value.length>2048)return "";
+  try{
+    const u=new URL(value);
+    if(u.protocol!=="https:"||u.username||u.password||u.port||u.hash||
+      !/^lh[0-9]+\.googleusercontent\.com$/.test(u.hostname))return "";
+    return u.href;
+  }catch{return "";}
+}
+function cloudCredentialPicture(credential,userId){
+  try{
+    const part=credential.split(".")[1];
+    if(!part||part.length>12000||!(/^[A-Za-z0-9_-]+$/.test(part)))return "";
+    const bytes=Uint8Array.from(atob(part.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+    const payload=JSON.parse(new TextDecoder().decode(bytes));
+    return payload.sub===userId?cloudSafePicture(payload.picture):"";
+  }catch{return "";}
+}
 function cloudSaveSession(account){
   try{
-    if(account)sessionStorage.setItem(CLOUD_SESSION_KEY,JSON.stringify({userId:account.userId,token:account.token,expiresAt:account.expiresAt}));
+    if(account)sessionStorage.setItem(CLOUD_SESSION_KEY,JSON.stringify({userId:account.userId,token:account.token,expiresAt:account.expiresAt,picture:cloudSafePicture(account.picture)}));
     else sessionStorage.removeItem(CLOUD_SESSION_KEY);
   }catch{}
 }
 function cloudLoadSession(){
-  try{const value=JSON.parse(sessionStorage.getItem(CLOUD_SESSION_KEY)||"null");return cloudSessionShape(value)?value:null;}catch{return null;}
+  try{const value=JSON.parse(sessionStorage.getItem(CLOUD_SESSION_KEY)||"null");return cloudSessionShape(value)?{...value,picture:cloudSafePicture(value.picture)}:null;}catch{return null;}
 }
 async function cloudRequest(path,{method="GET",body,account}={}){
   const controller=new AbortController();
@@ -245,7 +266,8 @@ async function cloudSignIn(credential){
       try{await cloudRequest("/v1/session",{method:"DELETE",account:result});}catch{}
       throw Error("Use the same account or sign out first");
     }
-    await cloudActivate({...result,verified:true,needsLogin:false});
+    const picture=cloudCredentialPicture(credential,result.userId)||cloudSafePicture(cloudAccount?.picture);
+    await cloudActivate({...result,picture,verified:true,needsLogin:false});
     document.getElementById("cloud-google-button")?.replaceChildren();
   }catch{
     cloudNotice="Sign-in failed. Check your connection and Google account, then try again.";
@@ -316,7 +338,28 @@ async function cloudImportGuest(){
   }catch{cloudNotice="Import could not be saved. Your device-only history is unchanged.";}
   finally{cloudSwitching=false;cloudRender();if(cloudAccount===account)cloudSchedule(0);}
 }
+function cloudRenderAvatar(){
+  const avatar=document.getElementById("cloud-menu-avatar"),photo=document.getElementById("cloud-menu-photo");
+  if(!avatar||!photo)return;
+  const signed=!!cloudAccount;
+  avatar.hidden=!signed;
+  elements.sortButton?.classList.toggle("has-account-avatar",signed);
+  const picture=signed?cloudSafePicture(cloudAccount.picture):"";
+  // Avoid reloading the image on every background sync. A failed photo
+  // leaves the generic account silhouette visible until the next sign-in.
+  if(photo.dataset.picture===picture)return;
+  photo.dataset.picture=picture;
+  photo.hidden=true;
+  if(!picture){photo.removeAttribute("src");return;}
+  photo.onload=()=>{if(photo.dataset.picture===picture)photo.hidden=false;};
+  photo.onerror=()=>{if(photo.dataset.picture===picture)photo.hidden=true;};
+  photo.src=picture;
+}
+const CLOUD_QUIET_NOTICES=new Set(["","Synced","Syncing…","Saved account history loaded.",
+  "Optional cloud sync (beta)","Choose a Google account using the button.",
+  "Signed out. Device-only history is active.","Signing in…"]);
 function cloudRender(){
+  cloudRenderAvatar();
   const panel=document.getElementById("cloud-study");
   if(!panel)return;
   panel.hidden=!cloudPilot;
@@ -330,8 +373,10 @@ function cloudRender(){
   logout.hidden=migrate.hidden=!signed;
   logout.disabled=migrate.disabled=cloudSwitching;
   label.textContent=signed?"Google account •••"+cloudAccount.userId.slice(-6):"Device-only history";
-  status.textContent=cloudNotice||"Optional cloud sync (beta)";
-  if(signed&&cloudSnapshot?.pending.length)status.textContent+=" · "+cloudSnapshot.pending.length+" pending";
+  const pending=signed?(cloudSnapshot?.pending.length||0):0;
+  const notice=CLOUD_QUIET_NOTICES.has(cloudNotice)?"":cloudNotice;
+  status.textContent=[notice,pending?pending+" pending":""].filter(Boolean).join(" · ");
+  status.hidden=!status.textContent;
 }
 async function cloudShowGoogle(){
   if(cloudSwitching||judging)return;
