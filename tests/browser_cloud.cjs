@@ -31,40 +31,58 @@ async function setup(browser){
     return finish(200,{accepted:body.events.map(e=>e.id),events:page,cursor:page.at(-1)?.seq??body.cursor,hasMore:list.length>(page.at(-1)?.seq??body.cursor)});
   });
   const page=await context.newPage(),errors=[];
+  page.setDefaultTimeout(15000);
   page.on("pageerror",e=>errors.push(String(e)));
   page.on("dialog",d=>d.accept());
   await page.goto(base+"?sync=1",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>typeof cloudPilot!=="undefined"&&cloudPilot&&state.current&&!document.querySelector("#cloud-study").hidden);
   return {context,page,errors};
 }
-const login=async(p,who)=>{await p.evaluate(w=>cloudSignIn(w),who);await p.waitForFunction(()=>cloudAccount&&!cloudSwitching);await p.evaluate(()=>cloudSync());await p.waitForFunction(()=>!cloudBusy);};
-const sync=async p=>{await p.evaluate(()=>cloudSync());await p.waitForFunction(()=>!cloudBusy);};
-const total=p=>p.evaluate(()=>cachedTotalRecord());
+// An initial automatic flush can race the manual flush. Wait for any active
+// request before initiating a new one; report failures at the actual stage.
+const sync=async p=>{
+  await p.waitForFunction(()=>!cloudBusy&&!cloudSwitching);
+  await p.evaluate(()=>cloudSync());
+  await p.waitForFunction(()=>!cloudBusy);
+};
+const login=async(p,who)=>{
+  await p.evaluate(w=>cloudSignIn(w),who);
+  await p.waitForFunction(id=>cloudAccount?.userId===id&&!cloudSwitching,who==="alice"?"111":"222");
+  await sync(p);
+};
+// Do not serialize the entire position corpus or compare cache internals.
+const total=p=>p.evaluate(()=>{const {correct,wrong}=cachedTotalRecord();return {correct,wrong};});
 async function main(){
   const browser=await chromium.launch({headless:true});
   try{
+    console.log("Cloud test: opening two independent browser contexts");
     const a=await setup(browser),b=await setup(browser);
     const p=a.page,q=b.page;
     await p.evaluate(()=>persistStudyAnswer(state.current,"correct"));
     assert.equal((await total(p)).correct,1);
+    console.log("Cloud test: guest isolation and first sign-in");
     await login(p,"alice");
     assert.equal((await total(p)).correct,0,"guest not uploaded automatically");
     await p.locator("#cloud-import").click();
     await p.waitForFunction(()=>!cloudSwitching);
     await sync(p);await p.waitForFunction(()=>cloudSnapshot.pending.length===0);
     assert.equal((await total(p)).correct,1);
+    console.log("Cloud test: historical import and second device");
     await login(q,"alice");
     await q.waitForFunction(()=>cachedTotalRecord().correct===1);
+    console.log("Cloud test: failed request retains answer");
     offline=true;
     await p.evaluate(()=>persistStudyAnswer(state.current,"wrong"));
     await sync(p);
     assert.equal(await p.evaluate(()=>cloudSnapshot.pending.length),1);
     assert.equal((await total(p)).wrong,1);
+    console.log("Cloud test: retry and convergence");
     offline=false;
     await Promise.all([sync(p),q.evaluate(()=>persistStudyAnswer(state.current,"correct"))]);
     await sync(q);await sync(p);
     await p.waitForFunction(()=>cloudSnapshot.pending.length===0&&cachedTotalRecord().correct===2&&cachedTotalRecord().wrong===1);
     await q.waitForFunction(()=>cloudSnapshot.pending.length===0&&cachedTotalRecord().correct===2&&cachedTotalRecord().wrong===1);
+    console.log("Cloud test: reload and account separation");
     // Reload preserves account and local cache; no guest overwrite.
     await p.reload({waitUntil:"domcontentloaded"});
     await p.waitForFunction(()=>cloudAccount?.userId==="111"&&!cloudSwitching&&cachedTotalRecord().correct===2);
@@ -81,6 +99,7 @@ async function main(){
     await p.waitForFunction(()=>!cloudAccount&&!cloudSwitching);
     await login(p,"alice");
     assert.deepEqual(await total(p),{correct:2,wrong:1});
+    console.log("Cloud test: repeat import is idempotent");
     // Importing the same historical record again is not an increment.
     await p.locator("#cloud-import").click();
     await p.waitForFunction(()=>!cloudSwitching);
