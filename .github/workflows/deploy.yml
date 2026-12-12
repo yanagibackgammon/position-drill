@@ -48,7 +48,7 @@ jobs:
           node tests/test_cloud_study.js
 
       - name: Restore incremental board cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: .build-cache
           key: position-drill-svg-v1-${{ hashFiles('scripts/boards.py', 'scripts/render_cache.py') }}-${{ hashFiles('positions/**') }}
