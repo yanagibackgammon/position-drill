@@ -21,11 +21,11 @@ async function verifyMenuCaptions(page) {
     const bar=document.querySelector(".menu-bar");
     return [...bar.children].map(el=>({name:el.id||"positions",width:el.getBoundingClientRect().width,left:el.getBoundingClientRect().left}));
   });
-  assert.deepEqual(widths.map(c=>c.name),["kind-selector-slot","match-selector-slot","positions","sort-button"]);
+  assert.deepEqual(widths.map(c=>c.name),["positions","kind-selector-slot","match-selector-slot","sort-button"]);
   assert.ok(widths.every((c,i)=>i===0||c.left>widths[i-1].left),"menu order must match DOM order");
-  assert.ok(Math.abs(widths[0].width-widths[1].width)<1,"selector widths must be equal: "+JSON.stringify(widths));
-  assert.ok(Math.abs(widths[3].width-48)<1,"menu button must remain 48px wide: "+JSON.stringify(widths));
-  if(widths[0].width>105)assert.ok(Math.abs(widths[0].width/1.4-widths[2].width)<1,"position count must use the agreed ratio");
+  assert.ok(Math.abs(widths[1].width-widths[2].width)<1,"selector widths must be equal: "+JSON.stringify(widths));
+  assert.ok(Math.abs(widths[0].width-widths[3].width)<1,"outer cells must be equal: "+JSON.stringify(widths));
+  assert.ok(widths[1].width>widths[0].width,"selectors should be wider than outer cells");
   const layout=await page.evaluate(()=>{
     const positions=document.querySelector(".menu-position-count span");
     const captions=[...document.querySelectorAll(".menu-selector .selector-caption")];

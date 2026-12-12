@@ -43,6 +43,11 @@
     <noscript><p>Position Drill requires JavaScript to load backgammon positions and record your practice.</p></noscript>
     <section class="controls" aria-label="Drill settings">
       <div class="menu-bar">
+        <div class="menu-position-count" aria-label="Matching positions">
+          <strong id="position-count">0</strong>
+          <span>Positions</span>
+        </div>
+
         <div id="kind-selector-slot" class="menu-bar-cell selector-slot" data-selector="kind">
           <button id="kind-selector" type="button" class="menu-selector" aria-label="Decision type">
             <span class="selector-label-full">Checker Play</span>
@@ -57,11 +62,6 @@
             <span class="selector-label-short">ALL</span>
             <span class="selector-caption" aria-hidden="true">Match Type</span>
           </button>
-        </div>
-
-        <div class="menu-position-count" aria-label="Matching positions">
-          <strong id="position-count">0</strong>
-          <span>Positions</span>
         </div>
 
         <button id="sort-button" type="button" class="menu-bar-cell sort-button" aria-haspopup="dialog" aria-keyshortcuts="F" aria-controls="folder-modal" aria-expanded="false" aria-label="Open sort and filter menu"><span class="menu-toggle-icon" aria-hidden="true"><i></i><i></i><i></i></span><span id="cloud-menu-avatar" class="cloud-menu-avatar" aria-hidden="true" hidden><svg viewBox="0 0 32 32" width="32" height="32" fill="currentColor"><circle cx="16" cy="11" r="5"/><path d="M6 27v-2a10 10 0 0 1 20 0v2z"/></svg><img id="cloud-menu-photo" alt="" width="32" height="32" referrerpolicy="no-referrer" hidden></span></button>

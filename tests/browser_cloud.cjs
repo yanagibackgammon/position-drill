@@ -63,6 +63,14 @@ async function setup(browser,viewport={width:1280,height:900},legacyURL=false){
   return {context,page,errors,getGISRequests:()=>gisRequests};
 }
 // Open the same hamburger menu a real user uses, including after reload.
+async function assertCenteredAccountIcon(page, selector) {
+  const offset=await page.evaluate(selector=>{
+    const button=document.querySelector("#sort-button").getBoundingClientRect();
+    const icon=document.querySelector(selector).getBoundingClientRect();
+    return {width:icon.width,x:Math.abs(icon.left+icon.width/2-button.left-button.width/2)};
+  },selector);
+  assert.ok(offset.width>0 && offset.x<1,"account icon must be centered: "+JSON.stringify(offset));
+}
 async function accountMenu(page) {
   if (!(await page.locator("#folder-modal").isVisible())) await page.locator("#sort-button").click();
   await page.locator("#cloud-study").waitFor({state:"visible"});
@@ -87,6 +95,8 @@ async function main(){
     console.log("Cloud test: normal production URL and legacy test URL");
     const a=await setup(browser),b=await setup(browser,{width:320,height:720},true);
     const p=a.page,q=b.page;
+    await assertCenteredAccountIcon(p,"#sort-button .menu-toggle-icon");
+    await assertCenteredAccountIcon(q,"#sort-button .menu-toggle-icon");
     await p.evaluate(()=>persistStudyAnswer(state.current,"correct"));
     assert.equal((await total(p)).correct,1);
     console.log("Cloud test: guest isolation and first sign-in");
@@ -111,8 +121,10 @@ async function main(){
     await p.locator("#cloud-menu-photo").waitFor({state:"visible"});
     assert.equal(await p.locator("#cloud-menu-photo").getAttribute("src"),picture);
     assert.equal(await p.locator("#sort-button .menu-toggle-icon").isVisible(),false);
+    await assertCenteredAccountIcon(p,"#cloud-menu-photo");
     await accountMenu(p);
     assert.equal(await p.locator("#cloud-menu-avatar").isVisible(),false,"menu keeps the close icon");
+    await assertCenteredAccountIcon(p,"#sort-button .menu-toggle-icon");
     const desktopWidths=await p.locator(".cloud-study-buttons button:not([hidden])").evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().width));
     assert.equal(desktopWidths.length,2);
     assert.ok(Math.abs(desktopWidths[0]-desktopWidths[1])<1,"desktop buttons must be equally wide");
@@ -133,7 +145,9 @@ async function main(){
         fits:buttons.every(r=>r.left>=group.left-1&&r.right<=group.right+1)};
     });
     assert.deepEqual(layout,{equal:true,count:2,oneRow:true,fits:true},"mobile account actions must be equally wide on one row");
+    await assertCenteredAccountIcon(q,"#sort-button .menu-toggle-icon");
     await q.locator("#sort-button").click();
+    await assertCenteredAccountIcon(q,"#cloud-menu-photo");
     console.log("Cloud test: failed request retains answer");
     offline=true;
     await p.evaluate(()=>persistStudyAnswer(state.current,"wrong"));
