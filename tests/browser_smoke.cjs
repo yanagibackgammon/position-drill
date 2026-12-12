@@ -16,6 +16,21 @@ async function ready(page) {
     document.querySelector("#board-image").complete &&
     document.querySelector("#board-image").naturalWidth > 0, undefined, {timeout: 20000});
 }
+async function verifyMenuCaptions(page) {
+  const layout=await page.evaluate(()=>{
+    const positions=document.querySelector(".menu-position-count span");
+    const captions=[...document.querySelectorAll(".menu-selector .selector-caption")];
+    const top=positions.getBoundingClientRect().top;
+    const ref=getComputedStyle(positions);
+    return captions.map(c=>{
+      const s=getComputedStyle(c),r=c.getBoundingClientRect(),b=c.closest("button").getBoundingClientRect();
+      return {text:c.textContent, aligned:Math.abs(r.top-top)<1,
+        typography:s.fontSize===ref.fontSize&&s.fontWeight===ref.fontWeight&&s.color===ref.color,
+        fits:r.left>=b.left&&r.right<=b.right&&r.bottom<=b.bottom};
+    });
+  });
+  assert.deepEqual(layout,["Decision Type","Match Type"].map(text=>({text,aligned:true,typography:true,fits:true})));
+}
 async function analysisReady(page) {
   await page.waitForFunction(() => state.current && Array.isArray(state.current.candidates));
 }
@@ -188,6 +203,7 @@ async function main() {
     await page.goto(base, {waitUntil:"domcontentloaded"});
     await ready(page);
     measured("cold", start);
+    await verifyMenuCaptions(page);
     assert.equal(await page.title(), "POSITION DRILL");
     assert.ok(await page.evaluate(() => state.positions.length > 0));
     // Verify the first real checker question and displayed candidate.
@@ -385,6 +401,7 @@ async function main() {
     observe(mp);
     await mp.goto(base,{waitUntil:"domcontentloaded"});
     await ready(mp);
+    await verifyMenuCaptions(mp);
     assert.ok(await mp.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), "mobile horizontal overflow");
     await mp.locator("#sort-button").tap();
     await mp.waitForFunction(() => !document.querySelector("#folder-modal").hidden);

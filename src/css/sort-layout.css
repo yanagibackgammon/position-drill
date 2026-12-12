@@ -316,3 +316,9 @@ main { padding-top: 0; }
 }
 
 
+
+/* Keep the three value/caption pairs on identical vertical rows. */
+.menu-selector { flex-direction: column; gap: 2px; padding-block: 0; }
+.menu-selector .selector-label-full,
+.menu-selector .selector-label-short { line-height: var(--font-md); max-width: 100%; }
+.menu-selector .selector-caption { color: var(--gray); font-size: var(--font-xs); font-weight: 600; line-height: 1; }

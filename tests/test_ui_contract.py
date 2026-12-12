@@ -81,6 +81,12 @@ class UIContractTests(unittest.TestCase):
             self.assertNotIn(f'id="sort-{key}-count"', INDEX)
         self.assertIn('id="sort-all-count"', INDEX)
 
+    def test_selector_captions_follow_the_values(self):
+        self.assertEqual(re.findall(r'<span class="selector-caption" aria-hidden="true">([^<]+)</span>', INDEX),
+                         ["Decision Type", "Match Type"])
+        for selector, caption in (("kind-selector", "Decision Type"), ("match-selector", "Match Type")):
+            self.assertRegex(INDEX, rf'(?s)<button id="{selector}"[^>]*>.*?class="selector-label-short"[^>]*>[^<]+</span>\s*<span class="selector-caption" aria-hidden="true">{caption}</span>\s*</button>')
+
     def test_cloud_controls_are_last_in_hamburger_menu(self):
         self.assertEqual(INDEX.count('id="cloud-study"'), 1)
         self.assertNotIn('id="cloud-study"', INDEX.split("</main>", 1)[0])
