@@ -23,8 +23,9 @@ async function verifyMenuCaptions(page) {
   });
   assert.deepEqual(widths.map(c=>c.name),["kind-selector-slot","match-selector-slot","positions","sort-button"]);
   assert.ok(widths.every((c,i)=>i===0||c.left>widths[i-1].left),"menu order must match DOM order");
-  assert.ok(Math.abs(widths[0].width-widths[1].width)<1,"selector widths must be equal");
-  assert.ok(Math.abs(widths[3].width-48)<1,"menu button must remain 48px wide");
+  assert.ok(Math.abs(widths[0].width-widths[1].width)<1,"selector widths must be equal: "+JSON.stringify(widths));
+  assert.ok(Math.abs(widths[3].width-48)<1,"menu button must remain 48px wide: "+JSON.stringify(widths));
+  if(widths[0].width>105)assert.ok(Math.abs(widths[0].width/1.4-widths[2].width)<1,"position count must use the agreed ratio");
   const layout=await page.evaluate(()=>{
     const positions=document.querySelector(".menu-position-count span");
     const captions=[...document.querySelectorAll(".menu-selector .selector-caption")];

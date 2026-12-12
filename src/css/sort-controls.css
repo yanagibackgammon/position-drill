@@ -123,11 +123,7 @@ body.folder-modal-open { overflow: auto; }
 }
 
 
-/* v124: balanced menu widths + unified modal counts */
-.menu-bar {
-  grid-template-columns: minmax(82px, .78fr) minmax(136px, 1.28fr) minmax(174px, 1.58fr) minmax(68px, .56fr);
-}
-
+/* v124: unified modal counts; menu widths are defined only in styles.css. */
 .sort-option-count,
 .folder-option-count {
   color: var(--gray);
@@ -136,12 +132,6 @@ body.folder-modal-open { overflow: auto; }
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
-}
-
-@media (max-width: 790px) {
-  .menu-bar {
-    grid-template-columns: 18% 30% 38% 14%;
-  }
 }
 
 /* v128: exclusive position ordering controls */

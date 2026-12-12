@@ -86,6 +86,10 @@ class UIContractTests(unittest.TestCase):
         end=INDEX.index('<section id="quiz-card"',start)
         menu=INDEX[start:end]
         self.assertEqual(sorted(("kind-selector-slot","match-selector-slot","position-count","sort-button"), key=lambda name:menu.index('id="'+name+'"')),["kind-selector-slot","match-selector-slot","position-count","sort-button"])
+        # Check the entire assembled stylesheet, not just the base CSS.
+        definitions = re.findall(r'\.menu-bar\s*\{([^}]*)\}', STYLES)
+        widths = [value.strip() for block in definitions for value in re.findall(r'grid-template-columns\s*:\s*([^;]+);', block)]
+        self.assertEqual(widths, ["minmax(104px, 1.4fr) minmax(104px, 1.4fr) minmax(0, 1fr) 48px"])
 
     def test_selector_captions_follow_the_values(self):
         self.assertEqual(re.findall(r'<span class="selector-caption" aria-hidden="true">([^<]+)</span>', INDEX),
