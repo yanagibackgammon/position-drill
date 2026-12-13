@@ -283,13 +283,32 @@ async function main() {
     await page.waitForFunction(({p, n}) => recordFor(p).wrong === n + 2, {p:position,n:previousCount});
     await other.waitForFunction(({p, n}) => recordFor(p).wrong === n + 2, {p:position,n:previousCount});
     await other.close();
-    // All decision modes produce a question and an answer.
+    // Exercise the actual menu, not just its internal setKind function.
     for (const kind of ["double", "take"]) {
-      await page.evaluate(k => setKind(k), kind);
+      await page.locator("#kind-selector").click();
+      await page.waitForFunction(k=>state.currentKind===k,kind);
       await ready(page);
       await analysisReady(page);
       await check(page);
       assert.equal(await page.evaluate(() => state.current.decisionKind),kind);
+    }
+    // A saved restrictive filter can legitimately leave both cube modes empty.
+    // Explicit recovery preserves the selected decision and all study records.
+    const beforeRecovery=await page.evaluate(()=>cachedTotalRecord());
+    for (const kind of ["double", "take"]) {
+      await page.evaluate(k=>{
+        state.folderFilters=["__nonexistent_ci_folder__"];
+        setKind(k);
+      },kind);
+      await page.locator("#reset-drill-filters").waitFor({state:"visible"});
+      assert.equal(await page.locator("#position-count").textContent(),"0");
+      await page.locator("#reset-drill-filters").click();
+      await ready(page);
+      await analysisReady(page);
+      assert.equal(await page.evaluate(()=>state.current.decisionKind),kind);
+      assert.equal(await page.locator("#reset-drill-filters").isVisible(),false);
+      assert.ok(Number(await page.locator("#position-count").textContent())>0);
+      assert.deepEqual(await page.evaluate(()=>cachedTotalRecord()),beforeRecovery);
     }
     // Similar: fixed anchor, exact ordering, persisted setting and history.
     await page.evaluate(()=>setKind("checker"));

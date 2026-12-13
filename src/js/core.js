@@ -111,6 +111,8 @@ const elements = {
   errorThresholdButtons: [...document.querySelectorAll("[data-error-threshold]")],
   gamePhaseButtons: [...document.querySelectorAll("[data-game-phase]")],
   board: document.getElementById("board-image"),
+  emptyFilterRecovery: document.getElementById("empty-filter-recovery"),
+  resetDrillFilters: document.getElementById("reset-drill-filters"),
   positionCorrect: document.getElementById("position-correct"),
   positionWrong: document.getElementById("position-wrong"),
   answerButton: document.getElementById("answer-button"),

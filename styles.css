@@ -526,17 +526,27 @@ main { width: min(920px, calc(100% - 24px)); margin: 0 auto; padding: 16px 0 48p
   visibility: hidden;
 }
 
-.quiz-card.is-empty .board-wrap::after {
-  content: "EMPTY";
+.empty-filter-recovery {
   position: absolute;
   inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 12px;
   color: var(--gray);
   font-size: var(--font-sm);
-  font-weight: 700;
-  pointer-events: none;
+  text-align: center;
+}
+.empty-filter-recovery button {
+  border: 1px solid var(--theme);
+  border-radius: var(--check-button-radius);
+  background: var(--black);
+  color: var(--white);
+  font-size: var(--font-sm);
+  min-height: 42px;
+  padding: 6px 18px;
+  cursor: pointer;
 }
 
 .quiz-card.is-empty .judge-area {

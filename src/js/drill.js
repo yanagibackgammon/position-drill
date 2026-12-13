@@ -255,6 +255,7 @@ function renderEmptyDrillState() {
   elements.card.classList.remove("is-pip-revealed");
   elements.card.classList.add("is-empty");
   elements.empty.hidden = true;
+  elements.emptyFilterRecovery.hidden = false;
 
   elements.board.alt = "No matching positions";
   setBoardDescription(null);
@@ -295,6 +296,7 @@ function renderCurrent(pool = activePool()) {
 
   elements.card.hidden = false;
   elements.card.classList.remove("is-empty");
+  elements.emptyFilterRecovery.hidden = true;
   elements.sourceFile.hidden = false;
   elements.empty.hidden = true;
   elements.board.fetchPriority = "high";

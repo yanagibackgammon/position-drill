@@ -48,6 +48,27 @@ function resetCurrentSelection() {
   resetBoardQueue();
 }
 
+// Explicit recovery from an empty filtered pool; never clear study records.
+function resetDrillFilters() {
+  state.matchType = "all";
+  state.filters = {task:false, unanswered:false, new:false};
+  state.folderFilters = [];
+  state.gamePhaseFilters = [];
+  state.errorThreshold = Math.min(...ERROR_THRESHOLDS);
+  state.sortMode = "random";
+  state.sortDirection = "desc";
+  state.similarAnchorId = "";
+  resetCurrentSelection();
+  syncMatchTypeButtons();
+  syncSortModeButtons();
+  syncErrorThresholdButtons();
+  syncGamePhaseButtons();
+  syncFilterButtons();
+  saveSettings();
+  renderCurrent();
+  if (!state.current) void refreshPositionsSilently();
+}
+
 function setKind(kind) {
   if (!KIND_ORDER.includes(kind)) return;
   if (kind !== state.currentKind && state.sortMode === "similar") state.similarAnchorId = "";
@@ -393,6 +414,7 @@ function installEvents() {
   const smartphone = window.matchMedia(SMARTPHONE_MEDIA_QUERY);
 
   elements.sortButton?.addEventListener("click", toggleFolderModal);
+  elements.resetDrillFilters?.addEventListener("click", resetDrillFilters);
   elements.sortModeButtons.forEach((button) => {
     button.addEventListener("click", () => setSortMode(button.dataset.sortMode));
   });
