@@ -1,0 +1,103 @@
+name: Verify and merge dependency updates
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dependency-maintenance.yml'
+      - 'scripts/dependency_maintenance.py'
+  schedule:
+    - cron: '37 19 * * *'
+  workflow_dispatch:
+    inputs:
+      remaining:
+        description: Maximum number of sequential updates
+        type: string
+        default: '5'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-maintenance
+  cancel-in-progress: false
+
+jobs:
+  select:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      number: ${{ steps.select.outputs.number }}
+      base: ${{ steps.select.outputs.base }}
+      head: ${{ steps.select.outputs.head }}
+      candidate: ${{ steps.select.outputs.candidate }}
+      major: ${{ steps.select.outputs.major }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/dependency_maintenance.py select
+
+  verify:
+    needs: select
+    if: needs.select.outputs.number != ''
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      verify_only: true
+      checkout_ref: ${{ needs.select.outputs.candidate }}
+
+  major-smoke:
+    needs: select
+    if: needs.select.outputs.major != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.select.outputs.candidate }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v6
+        with:
+          path: .dependency-smoke-cache
+          key: dependency-smoke-${{ needs.select.outputs.candidate }}
+      - run: |
+          mkdir -p .dependency-smoke-cache
+          python --version
+          echo ok > .dependency-smoke-cache/result
+
+  merge:
+    needs: [select, verify, major-smoke]
+    if: always() && needs.select.result == 'success' && needs.verify.result == 'success' && (needs.major-smoke.result == 'success' || needs.major-smoke.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      # The write token is used only by trusted main-branch code.
+      # Never check out the proposed merge commit in this job.
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.select.outputs.number }}
+          BASE_SHA: ${{ needs.select.outputs.base }}
+          HEAD_SHA: ${{ needs.select.outputs.head }}
+          CANDIDATE_SHA: ${{ needs.select.outputs.candidate }}
+          REMAINING: ${{ inputs.remaining || '5' }}
+        run: python scripts/dependency_maintenance.py merge

@@ -7,12 +7,22 @@ on:
   schedule:
     - cron: "0 18 * * *"
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+  workflow_call:
+    inputs:
+      verify_only:
+        type: boolean
+        default: true
+      checkout_ref:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: github-pages
+  group: ${{ inputs.verify_only && format('dependency-verify-{0}', inputs.checkout_ref) || (github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'github-pages') }}
   cancel-in-progress: true
 
 jobs:
@@ -26,6 +36,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.checkout_ref || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -46,6 +57,20 @@ jobs:
           node tests/test_app_logic.js
           node tests/test_study_storage.js
           node tests/test_cloud_study.js
+
+      - name: Set up Node for dependency verification
+        if: inputs.verify_only || github.event_name == 'pull_request'
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Verify Cloudflare sync API
+        if: inputs.verify_only || github.event_name == 'pull_request'
+        working-directory: cloudflare
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npx --no-install wrangler deploy --dry-run --outdir /tmp/position-drill-worker
 
       - name: Restore incremental board cache
         uses: actions/cache@v5
@@ -96,14 +121,17 @@ jobs:
           exit "$result"
 
       - name: Configure Pages
+        if: ${{ !inputs.verify_only && github.event_name != 'pull_request' }}
         uses: actions/configure-pages@v6
 
       - name: Upload Pages artifact
+        if: ${{ !inputs.verify_only && github.event_name != 'pull_request' }}
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
   deploy:
+    if: ${{ !inputs.verify_only && github.event_name != 'pull_request' }}
     needs: build
     permissions:
       pages: write
