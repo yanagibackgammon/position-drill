@@ -38,7 +38,7 @@ jobs:
       candidate: ${{ steps.select.outputs.candidate }}
       major: ${{ steps.select.outputs.major }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -118,7 +118,7 @@ jobs:
     steps:
       # The write token is used only by trusted main-branch code.
       # Never check out the proposed merge commit in this job.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
