@@ -130,7 +130,9 @@ async function main(){
     await p.evaluate(()=>setKind("double"));
     assert.equal(await p.evaluate(()=>state.current),null,"filters and shortcuts cannot expose a guest question");
     await accountMenu(p);
-    await p.getByRole("button",{name:"Sign in with Google",exact:true}).waitFor({state:"visible"});
+    assert.equal(await p.locator("#board-login").isVisible(),false,"hide the board sign-in while the account menu is open");
+    await p.locator("#cloud-google-button button").waitFor({state:"visible"});
+    assert.equal(await p.getByRole("button",{name:"Sign in with Google",exact:true}).count(),1,"only the menu sign-in is exposed");
     assert.deepEqual(await p.evaluate(()=>window.mockGISButtonOptions),{theme:"filled_black",size:"large",text:"signin_with",shape:"rectangular",width:240,logo_alignment:"left"});
     assert.equal(await p.locator("#cloud-study > :last-child").textContent(),"Privacy Policy & Terms of Use");
     assert.equal(await p.locator("#history-export, #history-restore, #history-backup-file").count(),0);

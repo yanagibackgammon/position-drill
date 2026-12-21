@@ -1290,4 +1290,4 @@ body.folder-modal-open { overflow: hidden; }
 #board-login-retry:disabled { opacity: .55; cursor: default; }
 #board-login-status { margin: 0; font-size: var(--font-xs); }
 
-body.folder-modal-open .board-login { visibility: hidden; }
+body.folder-modal-open .board-login { display: none !important; }
