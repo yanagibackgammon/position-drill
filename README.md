@@ -52,7 +52,7 @@ Cube-decision display convention:
 
 ### Order
 
-The Sort modal has five independently expandable sections: Sort, Study Status, Error, Position Type and Folders. Study Status uses three equal-width buttons (Review, Unanswered, New) without individual position counts. All are collapsed whenever the menu opens; current selections are summarized in the section headings and are not cleared by collapsing.
+The Sort modal has five independently expandable sections: Sort, Study Status, Error, Position Type and Folders. Study Status uses four equal-width buttons in a 2×2 grid (Unanswered, Not Yet Correct, Review, New) without individual position counts. All are collapsed whenever the menu opens; current selections are summarized in the section headings and are not cleared by collapsing.
 
 The Sort modal offers exactly one active position order at a time.
 
@@ -71,7 +71,11 @@ Review shows positions with more incorrect answers than correct ones. Unanswered
 
 ### Unanswered
 
-Only positions with zero correct and zero incorrect answers are included. Review and Unanswered are mutually exclusive; selecting either clears the other. The selection is saved in browser settings, and can be combined with New, minimum error and folder filters.
+Only positions with zero correct and zero incorrect answers are included. Review, Unanswered and Not Yet Correct are mutually exclusive; selecting one clears the other record-based filters. The selection is saved in browser settings, and can be combined with New, minimum error and folder filters.
+
+### Not Yet Correct
+
+Only positions with zero correct answers are included, including unanswered and previously answered incorrectly. After the first correct answer, the position leaves this filter; subsequent incorrect answers do not re-add it.
 
 ### Folder
 
@@ -79,7 +83,7 @@ Source folders under `positions/` are exposed as hierarchical Sort filters.
 
 - Parent folders include all descendant folders
 - Multiple folder selections are combined with OR
-- Folder filters are combined with Review/Unanswered/New and decision/match-type filters using AND
+- Folder filters are combined with Review/Unanswered/Not Yet Correct/New and decision/match-type filters using AND
 - Files directly under `positions/` are shown as `Unfiled`
 
 ### New

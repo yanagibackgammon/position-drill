@@ -280,6 +280,7 @@ function saveSettings() {
     matchType: state.matchType,
     taskOnly: state.filters.task,
     unansweredOnly: Boolean(state.filters.unanswered),
+    notYetCorrectOnly: Boolean(state.filters.notYetCorrect),
     newOnly: state.filters.new,
     sourceFolders: state.folderFilters.slice(),
     sourceFolder: state.folderFilters[0] || "",
@@ -358,5 +359,9 @@ function isReviewPosition(position) {
 function isUnanswered(position) {
   const record = recordFor(position);
   return record.correct === 0 && record.wrong === 0;
+}
+
+function isNotYetCorrect(position) {
+  return recordFor(position).correct === 0;
 }
 

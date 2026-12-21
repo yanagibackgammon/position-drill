@@ -1310,7 +1310,7 @@ run("Unanswered uses zero records, combines with New and minimum error, and excl
     state.currentKind = "checker";
     state.matchType = "point";
     state.folderFilters = [];
-    state.filters = {task:false,unanswered:false,new:true};
+    state.filters = {task:false,unanswered:false,notYetCorrect:false,new:true};
     state.errorThreshold = 50;
     state.current = null;
     elements.folderModal.hidden = false;
@@ -1329,6 +1329,46 @@ run("Unanswered uses zero records, combines with New and minimum error, and excl
   assert.deepEqual(ids(), ["U7"]);
   evaluate('toggleFilter("unanswered")');
   assert.equal(evaluate("state.filters.unanswered"), false);
+});
+
+run("Not Yet Correct includes unanswered and incorrect-only, persists, and updates after a correct answer", () => {
+  evaluate(`
+    state.positions = [
+      {id:"N1",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:.100},
+      {id:"N2",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:.100},
+      {id:"N3",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:.100},
+      {id:"N4",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:.100},
+      {id:"N5",decisionKind:"checker",matchLength:7,isNew:false,errorLoss:.100},
+      {id:"N6",decisionKind:"checker",matchLength:7,isNew:true,errorLoss:.020}
+    ];
+    state.progress = {N2:{correct:0,wrong:3}, N3:{correct:1,wrong:0}, N4:{correct:1,wrong:5}};
+    state.currentKind="checker"; state.matchType="point"; state.folderFilters=[]; state.gamePhaseFilters=[];
+    state.errorThreshold=50; state.filters={task:false,unanswered:true,notYetCorrect:false,new:true};
+    toggleFilter("notYetCorrect");
+  `);
+  const ids = () => Array.from(evaluate("activePool().map(p => p.id)"));
+  assert.deepEqual(ids(), ["N1","N2"]);
+  assert.equal(evaluate("state.filters.unanswered"),false);
+  assert.equal(evaluate("sortSectionSummaryValues().progress"),"Not Yet Correct / New");
+  evaluate('state.progress.N2={correct:1,wrong:3}');
+  assert.deepEqual(ids(),["N1"]);
+  evaluate('state.progress.N2={correct:1,wrong:9}');
+  assert.deepEqual(ids(),["N1"]);
+  evaluate('toggleFilter("task")');
+  assert.equal(evaluate("state.filters.notYetCorrect"),false);
+  assert.deepEqual(ids(),["N2","N4"]);
+  evaluate('toggleFilter("notYetCorrect"); toggleFilter("new")');
+  assert.deepEqual(ids(),["N1","N5"]);
+  const original = context.localStorage.setItem;
+  let saved;
+  context.localStorage.setItem=(key,value)=>{saved=JSON.parse(value);};
+  try { evaluate("saveSettings()"); assert.equal(saved.notYetCorrectOnly,true); }
+  finally { context.localStorage.setItem=original; }
+  evaluate('toggleFilter("unanswered")');
+  assert.equal(evaluate("state.filters.notYetCorrect"),false);
+  assert.equal(evaluate("state.filters.unanswered"),true);
+  evaluate("resetDrillFilters()");
+  assert.equal(evaluate("state.filters.notYetCorrect"),false);
 });
 
 run("Similar retains historical overlapping structural tags, colour symmetry and invalid-board rejection", () => {
@@ -1414,7 +1454,7 @@ run("Game phase buttons allow OR selections and combine with existing filters", 
       {id:"low",decisionKind:"checker",matchLength:7,errorLoss:0.02,isNew:true,position:phaseBoard(8,9)}
     ];
     state.currentKind="checker"; state.matchType="point";state.folderFilters=[];
-    state.filters={task:false,unanswered:false,new:true};state.errorThreshold=50;
+    state.filters={task:false,unanswered:false,notYetCorrect:false,new:true};state.errorThreshold=50;
     state.gamePhaseFilters=[]; state.current=null;
     elements.gamePhaseButtons=GAME_PHASES.map(tag=>({
       dataset:{gamePhase:tag},classList:{toggle(name,active){this.active=active;}},
@@ -1442,7 +1482,7 @@ run("Game phase buttons allow OR selections and combine with existing filters", 
 run("Sort sections collapse without clearing selected filters and show current settings", () => {
   evaluate(`
     state.sortMode="added"; state.sortDirection="asc";
-    state.filters={task:true,unanswered:false,new:true};
+    state.filters={task:true,unanswered:false,notYetCorrect:false,new:true};
     state.errorThreshold=100; state.gamePhaseFilters=["race","prime"];
     state.folderFilters=["MATCH"];
     elements.sortSections=Array.from({length:5},()=>({open:true}));
@@ -1482,7 +1522,7 @@ run("Board preloading includes hidden question and answer variants", () => {
 });
 
 run("Static filtering cache updates for settings and live Review records", () => {
-  evaluate('state.positions = [{id:"a",decisionKind:"checker",errorLoss:.06},{id:"b",decisionKind:"checker",errorLoss:.03}]; state.currentKind="checker"; state.matchType="all"; state.errorThreshold=50; state.folderFilters=[]; state.gamePhaseFilters=[]; state.filters={task:false,unanswered:false,new:false}; state.progress={};');
+  evaluate('state.positions = [{id:"a",decisionKind:"checker",errorLoss:.06},{id:"b",decisionKind:"checker",errorLoss:.03}]; state.currentKind="checker"; state.matchType="all"; state.errorThreshold=50; state.folderFilters=[]; state.gamePhaseFilters=[]; state.filters={task:false,unanswered:false,notYetCorrect:false,new:false}; state.progress={};');
   assert.deepEqual(Array.from(evaluate('activePool().map(p=>p.id)')), ["a"]);
   evaluate('state.errorThreshold=20; state.filters.task=true; state.progress.b={correct:0,wrong:1};');
   assert.deepEqual(Array.from(evaluate('activePool().map(p=>p.id)')), ["b"]);
@@ -1622,7 +1662,7 @@ run("Similar: transport distance, direction, context, and deterministic ranking"
     const simDice={...simA,id:"dice",diceValues:[1,6]};
     const simScore={...simA,id:"score",playerScore:6,opponentScore:0};
     state.positions=[simA,simC,simDuplicate,simB,simOther];state.currentKind="checker";
-    state.matchType="all";state.filters={task:false,unanswered:false,new:false};
+    state.matchType="all";state.filters={task:false,unanswered:false,notYetCorrect:false,new:false};
     state.folderFilters=[];state.gamePhaseFilters=[];state.sortMode="similar";state.similarAnchorId="A";
     state.errorThreshold=50;
   `);

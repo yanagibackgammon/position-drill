@@ -160,12 +160,15 @@
             <span id="sort-section-progress-value" class="sort-section-value">None</span>
           </summary>
           <div class="sort-section-body">
-            <div class="sort-mode-row" role="group" aria-label="Study status">
-              <button type="button" class="sort-mode-button study-status-button" data-filter="task" aria-pressed="false" aria-label="Review filter: off" title="More incorrect answers than correct ones">
-                <span class="filter-label">Review</span>
-              </button>
+            <div class="sort-mode-row study-status-row" role="group" aria-label="Study status">
               <button type="button" class="sort-mode-button study-status-button" data-filter="unanswered" aria-pressed="false" aria-label="Unanswered filter: off" title="No recorded answers">
                 <span class="filter-label">Unanswered</span>
+              </button>
+              <button type="button" class="sort-mode-button study-status-button" data-filter="notYetCorrect" aria-pressed="false" aria-label="Not Yet Correct filter: off" title="No correct answers recorded">
+                <span class="filter-label">Not Yet Correct</span>
+              </button>
+              <button type="button" class="sort-mode-button study-status-button" data-filter="task" aria-pressed="false" aria-label="Review filter: off" title="More incorrect answers than correct ones">
+                <span class="filter-label">Review</span>
               </button>
               <button type="button" class="sort-mode-button study-status-button" data-filter="new" aria-pressed="false" aria-label="New filter: off" title="Added or updated in the last 7 days">
                 <span class="filter-label">New</span>

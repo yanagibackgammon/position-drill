@@ -250,6 +250,7 @@ function positionMatchesStaticFilters(position, kind) {
 function positionMatchesStudyFilters(position) {
   if (state.filters.task && !isReviewPosition(position)) return false;
   if (state.filters.unanswered && !isUnanswered(position)) return false;
+  if (state.filters.notYetCorrect && !isNotYetCorrect(position)) return false;
   if (state.filters.new && !isNewPosition(position)) return false;
   return true;
 }
@@ -269,8 +270,8 @@ function filteredPositionsForKind(kind) {
       pool: state.positions.filter(position => positionMatchesStaticFilters(position, kind)) };
   }
   const pool = staticPoolCache.pool;
-  // Review/Unanswered depend on live study records; New may depend on the clock.
-  return state.filters.task || state.filters.unanswered || state.filters.new
+  // Record-based status filters depend on live study records; New may depend on the clock.
+  return state.filters.task || state.filters.unanswered || state.filters.notYetCorrect || state.filters.new
     ? pool.filter(positionMatchesStudyFilters) : pool.slice();
 }
 
@@ -368,7 +369,7 @@ function nextPositionForCurrentSort(pool, currentId = null) {
   const ordered = orderedPositions(pool);
   const index = ordered.findIndex((position) => position.id === currentId);
   if (index < 0) {
-    // A Review/Unanswered answer may remove the previous question from
+    // An answer under a record-based filter may remove the previous question from
     // the pool. Continue forward in the fixed anchor's ranking.
     if (state.sortMode === "similar" && currentId) {
       const anchor = similarAnchorPosition();

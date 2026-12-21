@@ -51,6 +51,7 @@ const MATCH_TYPE_LABELS = {
 const FILTER_LABELS = {
   task: "Review",
   unanswered: "Unanswered",
+  notYetCorrect: "Not Yet Correct",
   new: "New",
 };
 
@@ -81,7 +82,7 @@ const state = {
   dailyResetTimer: null,
   dataVersion: "",
   boardQueue: [],
-  filters: { task: false, unanswered: false, new: false },
+  filters: { task: false, unanswered: false, notYetCorrect: false, new: false },
   folderFilters: [],
   sortMode: "random",
   sortDirection: "desc",

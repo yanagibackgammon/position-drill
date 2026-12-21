@@ -51,7 +51,7 @@ function resetCurrentSelection() {
 // Explicit recovery from an empty filtered pool; never clear study records.
 function resetDrillFilters() {
   state.matchType = "all";
-  state.filters = {task:false, unanswered:false, new:false};
+  state.filters = {task:false, unanswered:false, notYetCorrect:false, new:false};
   state.folderFilters = [];
   state.gamePhaseFilters = [];
   state.errorThreshold = Math.min(...ERROR_THRESHOLDS);
@@ -238,9 +238,11 @@ function syncFilterButtons() {
 function toggleFilter(filter) {
   if (!(filter in state.filters)) return;
   state.filters[filter] = !state.filters[filter];
-  // Review and Unanswered have disjoint record conditions.
-  if (state.filters[filter] && filter === "task") state.filters.unanswered = false;
-  if (state.filters[filter] && filter === "unanswered") state.filters.task = false;
+  // Choose one record-based status; New remains an independent filter.
+  const recordFilters = ["task", "unanswered", "notYetCorrect"];
+  if (state.filters[filter] && recordFilters.includes(filter)) {
+    for (const key of recordFilters) if (key !== filter) state.filters[key] = false;
+  }
   resetCurrentSelection();
   syncFilterButtons();
   saveSettings();
@@ -255,7 +257,7 @@ function folderFilterDisplayLabel(filter) {
 }
 
 function sortSectionSummaryValues() {
-  const progress = ["task", "unanswered", "new"].filter(key => state.filters[key])
+  const progress = ["unanswered", "notYetCorrect", "task", "new"].filter(key => state.filters[key])
     .map(key => FILTER_LABELS[key]);
   const order = sortModeButtonLabel(state.sortMode);
   return {

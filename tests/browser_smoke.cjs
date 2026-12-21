@@ -415,7 +415,7 @@ async function main() {
       try {
         state.positions=decoded.positions;
         state.currentKind="checker";state.matchType="all";state.errorThreshold=20;
-        state.folderFilters=[];state.gamePhaseFilters=[];state.filters={task:false,unanswered:false,new:false};
+        state.folderFilters=[];state.gamePhaseFilters=[];state.filters={task:false,unanswered:false,notYetCorrect:false,new:false};
         staticPoolCache=null;orderedPoolCache=null;totalCache=null;
         const pool=activePool();
         if (!pool.length) throw new Error("Stress filter empty");
@@ -454,8 +454,17 @@ async function main() {
     await mp.locator('[data-sort-section="progress"] summary').tap();
     await mp.locator('[data-filter="unanswered"]').tap();
     assert.equal(await mp.locator('[data-filter="unanswered"]').getAttribute("aria-pressed"),"true");
+    await mp.locator('[data-filter="notYetCorrect"]').tap();
+    assert.equal(await mp.locator('[data-filter="notYetCorrect"]').getAttribute("aria-pressed"),"true");
+    assert.equal(await mp.locator('[data-filter="unanswered"]').getAttribute("aria-pressed"),"false");
+    assert.deepEqual(await mp.evaluate(() => {
+      const row = document.querySelector(".study-status-row");
+      const style = getComputedStyle(row);
+      return [style.gridTemplateColumns.split(" ").length, style.gridTemplateRows.split(" ").length];
+    }),[2,2]);
     await mp.locator("#sort-button").tap();
     await ready(mp);
+    assert.equal(await mp.evaluate(() => recordFor(state.current).correct),0);
     await check(mp);
     assert.ok(await mp.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), "mobile answer overflow");
     await mobile.close();

@@ -25,6 +25,7 @@ async function start() {
   if (Number(settings.filterModeVersion) >= 2) {
     state.filters.task = Boolean(settings.taskOnly ?? settings.challengeOnly ?? false);
     state.filters.unanswered = !state.filters.task && Boolean(settings.unansweredOnly ?? false);
+    state.filters.notYetCorrect = !state.filters.task && !state.filters.unanswered && Boolean(settings.notYetCorrectOnly ?? false);
     state.filters.new = Boolean(settings.newOnly ?? false);
     if (Array.isArray(settings.sourceFolders)) {
       state.folderFilters = normalizedFolderFilters(settings.sourceFolders);
@@ -36,6 +37,7 @@ async function start() {
   } else {
     state.filters.task = false;
     state.filters.unanswered = false;
+    state.filters.notYetCorrect = false;
     state.filters.new = false;
   }
   // Migrate only the sort/filter preferences, never study history. Persist

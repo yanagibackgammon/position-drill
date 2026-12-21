@@ -51,7 +51,10 @@
 .sort-section-body > .sort-filter-option:last-child,
 .sort-section-body .folder-option:last-child { border-bottom: 0; }
 
-/* Study status uses the same single-line buttons as the other filters. */
+/* Four equal-width study status buttons in two rows. */
+.study-status-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.study-status-row .sort-mode-button:nth-child(2n) { border-right: 0; }
+.study-status-row .sort-mode-button:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
 .study-status-button {
   min-height: 56px;
   white-space: normal;

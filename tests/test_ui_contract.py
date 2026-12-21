@@ -69,14 +69,16 @@ class UIContractTests(unittest.TestCase):
         self.assertEqual(INDEX.count('class="sort-section-heading"'), 5)
         self.assertEqual(INDEX.count('id="folder-modal-list"'), 1)
 
-    def test_study_status_uses_three_buttons_and_english_headings(self):
+    def test_study_status_uses_four_buttons_and_english_headings(self):
         self.assertEqual(
             re.findall(r'<span class="sort-section-title">([^<]+)</span>', INDEX),
             ["Sort", "Study Status", "Error", "Position Type", "Folders"],
         )
         buttons = re.findall(r'<button[^>]*class="sort-mode-button study-status-button"[^>]*data-filter="([^"]+)"', INDEX)
-        self.assertEqual(buttons, ["task", "unanswered", "new"])
+        self.assertEqual(buttons, ["unanswered", "notYetCorrect", "task", "new"])
         self.assertRegex(INDEX, r'data-filter="task"[^>]*>\s*<span class="filter-label">Review</span>')
+        self.assertRegex(INDEX, r'data-filter="notYetCorrect"[^>]*>\s*<span class="filter-label">Not Yet Correct</span>')
+        self.assertRegex(STYLES, r"\.study-status-row\s*\{\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)")
         for key in buttons:
             self.assertNotIn(f'id="sort-{key}-count"', INDEX)
         self.assertIn('id="sort-all-count"', INDEX)

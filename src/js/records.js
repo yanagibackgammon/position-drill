@@ -95,7 +95,7 @@ function updateTotals() {
 function updateCounts(pool = activePool()) {
   syncSortSectionSummaries();
   // The left menu cell shows the final number of positions after every current
-  // condition has been applied: kind, match type, Review/Unanswered/New, error, game phase and source folder.
+  // condition has been applied: kind, match type, Review/Unanswered/Not Yet Correct/New, error, game phase and source folder.
   const filteredCount = pool.length;
   if (elements.positionCount && elements.positionCount.textContent !== String(filteredCount)) {
     elements.positionCount.textContent = String(filteredCount);
