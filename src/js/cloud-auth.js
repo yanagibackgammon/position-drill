@@ -58,6 +58,7 @@ async function cloudSignIn(credential,nonce){
   }finally{
     cloudDeleteIntent=null;
     document.getElementById("cloud-google-button")?.replaceChildren();
+    document.getElementById("board-google-button")?.replaceChildren();
     cloudSwitching=false;cloudRender();
     if(eraseAfterLogin)await cloudExecuteDelete();
     else if(cloudAccount)cloudSchedule(0);
@@ -75,9 +76,10 @@ async function cloudLogout(){
     const [progress,daily]=await Promise.all([loadProgress(),loadDaily()]);
     cloudAccount=null;cloudSnapshot=null;cloudSaveSession(null);
     document.getElementById("cloud-google-button")?.replaceChildren();
+    document.getElementById("board-google-button")?.replaceChildren();
     state.progress=progress;state.daily=daily;totalCache=null;
     resetCurrentSelection();renderCurrent();
-    cloudNotice="Signed out. Device-only history is active.";
+    cloudNotice="Signed out.";
     try{await cloudRequest("/v1/session",{method:"DELETE",account});}
     catch{cloudNotice="Signed out on this device. Server session could not be revoked.";}
   }catch{cloudNotice="Could not switch history. Try again.";}
@@ -90,6 +92,7 @@ async function cloudDeleteHistory(){
   cloudDeleteIntent={userId:account.userId,generation:cloudGeneration(account),until:Date.now()+300000};
   cloudNotice="Sign in with the same Google account to confirm deletion.";
   document.getElementById("cloud-google-button")?.replaceChildren();
+    document.getElementById("board-google-button")?.replaceChildren();
   cloudRender();
 }
 async function cloudExecuteDelete(){
@@ -112,6 +115,7 @@ async function cloudExecuteDelete(){
     cloudAccount=null;cloudSnapshot=null;cloudSaveSession(null);
     try{localStorage.setItem(CLOUD_CHANGE_KEY,crypto.randomUUID());}catch{}
     document.getElementById("cloud-google-button")?.replaceChildren();
+    document.getElementById("board-google-button")?.replaceChildren();
     state.progress=progress;state.daily=daily;totalCache=null;
     resetCurrentSelection();renderCurrent();
     cloudNotice=cleared.ok?"Cloud history deleted.":"Cloud history deleted. Clear this site's browser data to remove the remaining local copy.";

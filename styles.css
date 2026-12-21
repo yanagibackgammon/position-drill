@@ -1257,3 +1257,37 @@ body.folder-modal-open { overflow: hidden; }
 .cloud-history-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 260px; max-width: 100%; margin: 10px auto 0; gap: 4px; align-items: center; }
 .cloud-history-actions .cloud-text-action { margin: 0 auto; padding-inline: 2px; max-width: 100%; white-space: nowrap; }
 
+
+/* Sign-in gate: keep the quiz dimensions but show no position or analysis. */
+.quiz-card.is-login-required .board-wrap { position: relative; }
+.quiz-card.is-login-required .board-wrap > #board-image,
+.quiz-card.is-login-required .answer-panel { visibility: hidden; }
+.board-login {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  padding: 12px;
+  color: var(--gray);
+}
+#board-google-button { display: flex; justify-content: center; max-width: 100%; color-scheme: light; }
+#board-google-button iframe { color-scheme: light; background-color: transparent; }
+#board-login-retry {
+  width: 240px;
+  max-width: 100%;
+  min-height: var(--check-button-height);
+  border: 1px solid #8E918F;
+  border-radius: var(--check-button-radius);
+  color: var(--white);
+  background: #131314;
+  font-size: var(--font-sm);
+  cursor: pointer;
+}
+#board-login-retry:disabled { opacity: .55; cursor: default; }
+#board-login-status { margin: 0; font-size: var(--font-xs); }
+
+body.folder-modal-open .board-login { visibility: hidden; }

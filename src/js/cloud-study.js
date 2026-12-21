@@ -14,6 +14,7 @@ function cloudCancelDelete(){
   if(!cloudDeleteIntent)return;
   cloudDeleteIntent=null;cloudNotice="";
   document.getElementById("cloud-google-button")?.replaceChildren();
+  document.getElementById("board-google-button")?.replaceChildren();
   cloudRender();
 }
 

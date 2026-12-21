@@ -281,9 +281,33 @@ function renderEmptyDrillState() {
 }
 
 
+// A restored non-expired session remains usable offline; a signed-out or
+// expired account must authenticate before a position can be selected.
+function drillAccessAllowed() {
+  return !!cloudAccount && !cloudAccount.needsLogin && cloudAccount.expiresAt > Math.floor(Date.now()/1000);
+}
+
+function renderLoginRequired() {
+  renderEmptyDrillState();
+  elements.card.classList.add("is-login-required");
+  elements.emptyFilterRecovery.hidden = true;
+  document.getElementById("board-login").hidden = false;
+  elements.board.removeAttribute("src");
+  delete elements.board.dataset.failedUrl;
+  elements.board.alt = "";
+  elements.answerPanel.inert = true;
+  resetBoardQueue({clearCache:true});
+  announceDrill("Sign in with Google to practice.");
+}
+
 function renderCurrent(pool = activePool()) {
   updateCounts(pool);
   updateTotals();
+
+  if (!drillAccessAllowed()) { renderLoginRequired(); return; }
+  elements.card.classList.remove("is-login-required");
+  document.getElementById("board-login").hidden = true;
+  elements.answerPanel.inert = false;
 
   if (!state.current || !pool.some((position) => position.id === state.current.id)) {
     state.current = firstPositionForCurrentSort(pool);
@@ -322,6 +346,7 @@ function renderCurrent(pool = activePool()) {
 }
 
 function selectNext() {
+  if (!drillAccessAllowed()) { renderCurrent(); return; }
   const pool = activePool();
   state.current = queuedNextPosition(pool);
   renderCurrent(pool);
@@ -336,6 +361,7 @@ function togglePreAnswerPip() {
 }
 
 function showAnswer() {
+  if (!drillAccessAllowed()) { renderCurrent(); return; }
   if (!state.current) return;
   if (state.current.analysisPath && !Array.isArray(state.current.candidates)) {
     elements.answerButton.textContent = "LOADING";
@@ -372,6 +398,7 @@ function showAnswer() {
 }
 
 async function judge(result) {
+  if (!drillAccessAllowed()) { renderCurrent(); return; }
   if (!state.current || !state.answered || judging || cloudSwitching || !["correct", "wrong"].includes(result)) return;
   const position = state.current;
   const epoch = questionEpoch;

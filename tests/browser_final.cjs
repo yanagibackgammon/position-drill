@@ -21,6 +21,12 @@ async function main(){
     await context.route("https://position-drill-sync.nobusukeyanagi-backgammon.workers.dev/**",r=>r.abort());
     const page=await context.newPage(),errors=[];
     page.on("pageerror",e=>errors.push(String(e)));
+  await page.route(/\/app\.js(?:\?|$)/,async route=>{
+    const response=await route.fetch();
+    const source=await response.text();
+    assert.ok(source.includes("function drillAccessAllowed() {"));
+    await route.fulfill({response,body:source.replace("function drillAccessAllowed() {","function drillAccessAllowed() { return true; } function unusedDrillAccessAllowed() {")});
+  });
     await page.goto(base,{waitUntil:"domcontentloaded"});await ready(page);
     await audit(page,"desktop");
     await page.locator("#sort-button").click();

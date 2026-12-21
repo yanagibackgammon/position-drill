@@ -16,6 +16,12 @@ async function testEngine(name,engine) {
     await page.route("https://accounts.google.com/gsi/client",route=>route.fulfill({status:200,contentType:"application/javascript",
       body:'window.google={accounts:{id:{initialize(){},renderButton(target){const b=document.createElement("button");b.textContent="Sign in with Google";target.appendChild(b);}}}};'}));
     page.on("pageerror",e=>errors.push(String(e)));
+  await page.route(/\/app\.js(?:\?|$)/,async route=>{
+    const response=await route.fetch();
+    const source=await response.text();
+    assert.ok(source.includes("function drillAccessAllowed() {"));
+    await route.fulfill({response,body:source.replace("function drillAccessAllowed() {","function drillAccessAllowed() { return true; } function unusedDrillAccessAllowed() {")});
+  });
     await page.goto(base,{waitUntil:"domcontentloaded"});
     await ready(page);
     assert.equal(await page.title(),"POSITION DRILL");

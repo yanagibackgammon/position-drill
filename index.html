@@ -7,13 +7,13 @@
   <meta http-equiv="Content-Security-Policy" content="script-src 'self' https://accounts.google.com/gsi/client; object-src 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com">
   <meta name="theme-color" content="#0c1013">
   <title>POSITION DRILL</title>
-  <meta name="description" content="Practice backgammon checker play and cube decisions with analyzed positions. Filter by game type, study history and position type, and track your progress locally or with optional Google account synchronization.">
+  <meta name="description" content="Practice backgammon checker play and cube decisions with analyzed positions. Filter by game type, study history and position type, and track your progress with Google account sign-in.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://yanagibackgammon.github.io/position-drill/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="YANAGI Backgammon">
   <meta property="og:title" content="POSITION DRILL | Backgammon Practice">
-  <meta property="og:description" content="Practice backgammon checker play, doubling and take/pass decisions. Filter analyzed positions and optionally synchronize study history with Google sign-in.">
+  <meta property="og:description" content="Practice backgammon checker play, doubling and take/pass decisions. Filter analyzed positions and synchronize study history with Google sign-in.">
   <meta property="og:url" content="https://yanagibackgammon.github.io/position-drill/">
   <meta property="og:image" content="https://yanagibackgammon.github.io/position-drill/apple-touch-icon.png">
   <meta property="og:image:alt" content="Position Drill app icon">
@@ -68,10 +68,15 @@
       </div>
     </section>
 
-    <section id="quiz-card" class="quiz-card" aria-label="Practice position" aria-describedby="keyboard-help">
+    <section id="quiz-card" class="quiz-card is-login-required" aria-label="Practice position" aria-describedby="keyboard-help">
       <div class="quiz-layout">
         <div class="position-column">
           <div class="board-wrap">
+            <div id="board-login" class="board-login">
+              <div id="board-google-button"></div>
+              <button id="board-login-retry" type="button">Sign in with Google</button>
+              <p id="board-login-status" role="status" hidden></p>
+            </div>
             <img id="board-image" alt="Backgammon drill position" aria-describedby="board-description" loading="eager" decoding="async" fetchpriority="high">
             <div id="empty-filter-recovery" class="empty-filter-recovery" hidden>
               <strong>No matching positions</strong>

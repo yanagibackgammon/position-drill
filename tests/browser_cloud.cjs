@@ -55,10 +55,15 @@ async function setup(browser,viewport={width:1280,height:900},legacyURL=false){
   page.on("pageerror",e=>errors.push(String(e)));
   page.on("dialog",d=>d.accept(d.type()==="prompt"?"DELETE":undefined));
   await page.goto(base+(legacyURL?"?sync=1":""),{waitUntil:"domcontentloaded"});
-  await page.waitForFunction(()=>typeof cloudEnabled!=="undefined"&&cloudEnabled&&state.current&&!document.querySelector("#cloud-study").hidden);
+  await page.waitForFunction(()=>typeof cloudEnabled!=="undefined"&&cloudEnabled&&state.positions.length&&!document.querySelector("#cloud-study").hidden);
   assert.equal(await page.locator("#cloud-study").isVisible(),false,"account controls are hidden when the menu is closed");
   assert.equal(await page.locator("#folder-modal .sort-modal-filters > :last-child").getAttribute("id"),"cloud-study");
-  assert.equal(gisRequests,0,"no GIS request before menu opening");
+  await page.locator("#board-google-button button").waitFor({state:"visible"});
+  assert.equal(gisRequests,1,"GIS loads for the sign-in gate");
+  assert.equal(await page.locator("#board-image").isVisible(),false);
+  assert.equal(await page.locator("#board-image").getAttribute("src"),null);
+  assert.equal(await page.locator("#answer-button").isVisible(),false);
+  assert.equal(await page.evaluate(()=>state.current),null);
   return {context,page,errors,getGISRequests:()=>gisRequests};
 }
 // Open the same hamburger menu a real user uses, including after reload.
@@ -117,9 +122,13 @@ async function main(){
     const p=a.page,q=b.page;
     await assertCenteredAccountIcon(p,"#sort-button .menu-toggle-icon");
     await assertCenteredAccountIcon(q,"#sort-button .menu-toggle-icon");
-    await p.evaluate(()=>persistStudyAnswer(state.current,"correct"));
+    await p.evaluate(()=>persistStudyAnswer(state.positions[0],"correct"));
     assert.equal((await total(p)).correct,1);
     console.log("Cloud test: guest isolation and first sign-in");
+    await p.locator("#board-google-button button").waitFor({state:"visible"});
+    await p.keyboard.press("Enter");
+    await p.evaluate(()=>setKind("double"));
+    assert.equal(await p.evaluate(()=>state.current),null,"filters and shortcuts cannot expose a guest question");
     await accountMenu(p);
     await p.getByRole("button",{name:"Sign in with Google",exact:true}).waitFor({state:"visible"});
     assert.deepEqual(await p.evaluate(()=>window.mockGISButtonOptions),{theme:"filled_black",size:"large",text:"signin_with",shape:"rectangular",width:240,logo_alignment:"left"});
@@ -135,8 +144,11 @@ async function main(){
     assert.equal(await p.locator("#cloud-status").isVisible(),false,"no routine guest explanation");
     assert.equal(await p.locator("#cloud-menu-avatar").isVisible(),false);
     await p.evaluate(token=>{window.mockGISCredential=token;},credential("alice"));
-    await p.getByRole("button",{name:"Sign in with Google",exact:true}).click();
-    await p.waitForFunction(()=>cloudAccount?.userId==="111"&&!cloudSwitching);
+    await p.locator("#sort-button").click();
+    await p.locator("#board-google-button button").click();
+    await p.waitForFunction(()=>cloudAccount?.userId==="111"&&!cloudSwitching&&state.current);
+    assert.equal(await p.locator("#board-login").isVisible(),false);
+    await accountMenu(p);
     await sync(p);
     assert.equal((await total(p)).correct,0,"guest not uploaded automatically");
     await p.waitForFunction(()=>cloudNotice==="Synced");
@@ -186,6 +198,10 @@ async function main(){
     await p.locator("#cloud-signout").click();
     await p.waitForFunction(()=>!cloudAccount&&!cloudSwitching);
     assert.deepEqual(await total(p),{correct:1,wrong:0});
+    assert.equal(await p.locator("#board-image").isVisible(),false);
+    assert.equal(await p.evaluate(()=>state.current),null);
+    await p.locator("#sort-button").click();
+    await p.locator("#board-google-button button").waitFor({state:"visible"});
     assert.equal(await p.locator("#cloud-menu-avatar").getAttribute("hidden"),"");
     assert.equal(await p.locator("#cloud-menu-photo").getAttribute("src"),null);
     await login(p,"bob");
@@ -221,6 +237,8 @@ async function main(){
     assert.deepEqual(await total(p),{correct:1,wrong:0},"guest data survives erasure");
     await sync(q);
     await q.waitForFunction(()=>cloudAccount?.needsLogin);
+    assert.equal(await q.locator("#board-image").isVisible(),false);
+    assert.equal(await q.evaluate(()=>state.current),null);
     await login(q,"alice");
     assert.deepEqual(await total(q),{correct:0,wrong:0},"erased data cannot return on re-login");
     await login(p,"alice");

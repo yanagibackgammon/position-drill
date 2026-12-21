@@ -201,6 +201,12 @@ async function main() {
   const gisRequests = [];
   const gisURL = "https://accounts.google.com/gsi/client";
   const observe = async page => {
+  await page.route(/\/app\.js(?:\?|$)/,async route=>{
+    const response=await route.fetch();
+    const source=await response.text();
+    assert.ok(source.includes("function drillAccessAllowed() {"));
+    await route.fulfill({response,body:source.replace("function drillAccessAllowed() {","function drillAccessAllowed() { return true; } function unusedDrillAccessAllowed() {")});
+  });
     // This exact Google script is the only allowed external request in guest
     // mode, and only after opening the menu. Never depend on Google's network
     // or real credentials in the ordinary browser test.

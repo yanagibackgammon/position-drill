@@ -17,9 +17,11 @@ function cloudRenderAvatar(){
   photo.src=picture;
 }
 const CLOUD_QUIET_NOTICES=new Set(["","Synced","Syncing…","Saved account history loaded.",
-  "Signed out. Device-only history is active.","Signing in…"]);
+  "Signed out. Device-only history is active.","Signed out.","Signing in…"]);
 function cloudRender(){
   cloudRenderAvatar();
+  const locked=!drillAccessAllowed();
+  if(locked!==elements.card.classList.contains("is-login-required")||(locked&&elements.card.hidden))renderCurrent();
   const panel=document.getElementById("cloud-study");
   if(!panel)return;
   panel.hidden=!cloudEnabled;
@@ -41,14 +43,25 @@ function cloudRender(){
   const notice=CLOUD_QUIET_NOTICES.has(cloudNotice)?"":cloudNotice;
   status.textContent=[notice,pending?pending+" pending":""].filter(Boolean).join(" · ");
   status.hidden=!status.textContent;
-  if(!login.hidden&&!elements.folderModal.hidden&&!login.childElementCount)void cloudShowGoogle();
+  const boardTarget=document.getElementById("board-google-button"),retry=document.getElementById("board-login-retry"),
+    boardStatus=document.getElementById("board-login-status");
+  boardTarget.hidden=cloudSwitching;
+  retry.hidden=!!boardTarget.childElementCount&&!cloudSwitching;
+  retry.disabled=cloudSwitching||cloudGoogleRendering;
+  retry.textContent=cloudSwitching?"Signing in…":"Sign in with Google";
+  boardStatus.textContent=locked?notice:"";
+  boardStatus.hidden=!boardStatus.textContent;
+  if(locked&&!cloudSwitching&&!boardTarget.childElementCount&&!cloudGoogleRendering&&!notice.startsWith("Google sign-in could not load"))void cloudShowGoogle();
+  else if(!login.hidden&&!elements.folderModal.hidden&&!login.childElementCount)void cloudShowGoogle();
 }
 let cloudGoogleRendering=false;
 async function cloudShowGoogle(){
-  if(!cloudEnabled||cloudSwitching||judging||cloudGoogleRendering||elements.folderModal.hidden||
-     (cloudAccount&&!cloudAccount.needsLogin&&!cloudDeleteIntent))return;
-  const target=document.getElementById("cloud-google-button");
-  if(!target||target.childElementCount)return;
+  if(!cloudEnabled||cloudSwitching||judging||cloudGoogleRendering)return;
+  const locked=!drillAccessAllowed();
+  if(!locked&&(elements.folderModal.hidden||!cloudDeleteIntent&&!cloudAccount?.needsLogin&&cloudAccount))return;
+  const menuTarget=document.getElementById("cloud-google-button"),boardTarget=document.getElementById("board-google-button");
+  const targets=locked?[boardTarget,menuTarget]:[menuTarget];
+  if(targets.every(target=>target.childElementCount))return;
   cloudGoogleRendering=true;
   try{
     if(!cloudGooglePromise){
@@ -63,25 +76,28 @@ async function cloudShowGoogle(){
     }
     await cloudGooglePromise;
     if(!window.google?.accounts?.id){cloudGooglePromise=null;throw Error("Google login unavailable");}
-    if(cloudSwitching||elements.folderModal.hidden||(cloudAccount&&!cloudAccount.needsLogin&&!cloudDeleteIntent))return;
+    if(cloudSwitching||locked!==!drillAccessAllowed()||(!locked&&(elements.folderModal.hidden||!cloudDeleteIntent&&!cloudAccount?.needsLogin&&cloudAccount)))return;
     const nonce=cloudNewNonce();
     window.google.accounts.id.initialize({client_id:CLOUD_GOOGLE_CLIENT,nonce,callback:r=>void cloudSignIn(r.credential,nonce),
       auto_select:false,ux_mode:"popup"});
-    target.replaceChildren();
-    window.google.accounts.id.renderButton(target,{theme:"filled_black",size:"large",text:"signin_with",shape:"rectangular",width:240,logo_alignment:"left"});
-    if(cloudNotice==="Google sign-in could not load. Reopen the menu to retry.")cloudNotice="";
+    for(const target of targets){
+      target.replaceChildren();
+      window.google.accounts.id.renderButton(target,{theme:"filled_black",size:"large",text:"signin_with",shape:"rectangular",width:240,logo_alignment:"left"});
+    }
+    if(cloudNotice.startsWith("Google sign-in could not load"))cloudNotice="";
     cloudRender();
   }catch{
-    target.replaceChildren();
-    cloudNotice="Google sign-in could not load. Reopen the menu to retry.";
+    for(const target of targets)target.replaceChildren();
+    cloudNotice="Google sign-in could not load. Try again.";
     cloudRender();
-  }finally{cloudGoogleRendering=false;}
+  }finally{cloudGoogleRendering=false;document.getElementById("board-login-retry").disabled=cloudSwitching;}
 }
 async function initCloudStudy(){
   const restored=cloudLoadSession();
   // Public rollout: preserve guest storage and existing sessions on every URL.
-  // Google Identity Services is still loaded only when the menu is opened.
+  // The signed-out board offers Google sign-in immediately.
   cloudEnabled=true;
+  document.getElementById("board-login-retry").addEventListener("click",()=>void cloudShowGoogle());
   document.getElementById("cloud-signout").addEventListener("click",cloudLogout);
   document.getElementById("cloud-import").addEventListener("click",cloudImportGuest);
   document.getElementById("cloud-delete").addEventListener("click",cloudDeleteHistory);

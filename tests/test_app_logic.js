@@ -70,6 +70,8 @@ context.window.window = context.window;
 
 vm.createContext(context);
 vm.runInContext(source, context, { filename: "app.js" });
+// These pure-logic tests cover the drill independent of authentication.
+vm.runInContext("drillAccessAllowed = () => true", context);
 
 function evaluate(expression) {
   return vm.runInContext(expression, context);
