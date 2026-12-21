@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   select:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'))
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'pull_request' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'))))
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -85,9 +85,30 @@ jobs:
           python --version
           echo ok > .dependency-smoke-cache/result
 
+  manual-ready:
+    needs: [select, verify, major-smoke]
+    if: always() && needs.select.result == 'success' && needs.select.outputs.major != '' && needs.verify.result == 'success' && needs.major-smoke.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - env:
+          PR_NUMBER: ${{ needs.select.outputs.number }}
+          BASE_SHA: ${{ needs.select.outputs.base }}
+          HEAD_SHA: ${{ needs.select.outputs.head }}
+          CANDIDATE_SHA: ${{ needs.select.outputs.candidate }}
+        run: |
+          {
+            echo "### Verified workflow update #$PR_NUMBER"
+            echo "Maintainer merge required; the automatic token must not modify workflow files."
+            echo "Base: $BASE_SHA"
+            echo "Head: $HEAD_SHA"
+            echo "Verified tree: $CANDIDATE_SHA"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
   merge:
     needs: [select, verify, major-smoke]
-    if: always() && needs.select.result == 'success' && needs.verify.result == 'success' && (needs.major-smoke.result == 'success' || needs.major-smoke.result == 'skipped')
+    if: always() && needs.select.result == 'success' && needs.verify.result == 'success' && needs.select.outputs.major == '' && needs.major-smoke.result == 'skipped'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:

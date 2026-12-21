@@ -14,6 +14,7 @@ BOT = "dependabot[bot]"
 MAJORS = {
     2: ("checkout", "v6", "v7", {
         ".github/workflows/dependency-audit.yml", ".github/workflows/deploy.yml",
+        ".github/workflows/dependency-maintenance.yml",
         ".github/workflows/production-health.yml", ".github/workflows/sync-api.yml"}),
     1: ("setup-python", "v6", "v7", {
         ".github/workflows/deploy.yml", ".github/workflows/production-health.yml"}),
@@ -170,6 +171,8 @@ def merge():
     if not checked or any(checked[k] != os.environ[v] for k, v in (
             ("base", "BASE_SHA"), ("head", "HEAD_SHA"), ("candidate", "CANDIDATE_SHA"))):
         raise RuntimeError("PR or main changed during verification; refusing stale merge")
+    if checked["major"]:
+        raise RuntimeError("Workflow updates require a maintainer merge; refusing automatic write")
     result = api(f"/pulls/{number}/merge", "PUT", {
         "sha": checked["head"], "merge_method": "merge",
         "commit_title": f"Merge verified dependency update #{number}"})

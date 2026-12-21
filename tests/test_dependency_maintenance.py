@@ -29,6 +29,14 @@ class DependencyMaintenanceTest(unittest.TestCase):
                     d.merge()
                 api.assert_not_called()
 
+    def test_refuse_automatic_workflow_merge(self):
+        verified = {"base": "base", "head": "head", "candidate": "candidate", "major": "checkout"}
+        with patch.dict("os.environ", {"PR_NUMBER": "2", "BASE_SHA": "base", "HEAD_SHA": "head", "CANDIDATE_SHA": "candidate"}):
+            with patch.object(d, "inspect", return_value=verified), patch.object(d, "api") as api:
+                with self.assertRaisesRegex(RuntimeError, "maintainer merge"):
+                    d.merge()
+                api.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
