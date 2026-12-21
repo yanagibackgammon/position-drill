@@ -34,6 +34,11 @@ async function testEngine(name,engine) {
     await page.waitForFunction(()=>!state.answered && cachedTotalRecord().correct===1);
     await ready(page);
     assert.notEqual(await page.evaluate(()=>state.current.id),position);
+    // This test checks persisted records after an ordinary reload. Let the
+    // speculative analysis requests finish before replacing the document:
+    // WebKit can report a cancelled fetch as a page error during navigation.
+    // Do not suppress page errors or skip the separate interrupted-data tests.
+    await page.evaluate(async () => { await Promise.all([...analysisCache.values()]); });
     await page.reload({waitUntil:"domcontentloaded"});
     await ready(page);
     assert.equal(await page.evaluate(()=>cachedTotalRecord().correct),1);
