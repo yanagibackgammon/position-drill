@@ -1261,7 +1261,7 @@ body.folder-modal-open { overflow: hidden; }
 /* Sign-in gate: keep the quiz dimensions but show no position or analysis. */
 .quiz-card.is-login-required .board-wrap { position: relative; }
 .quiz-card.is-login-required .board-wrap > #board-image,
-.quiz-card.is-login-required .answer-panel { visibility: hidden; }
+.quiz-card.is-login-required .answer-panel { display: none !important; }
 .board-login {
   position: absolute;
   inset: 0;

@@ -201,6 +201,8 @@ async function main(){
     await p.waitForFunction(()=>!cloudAccount&&!cloudSwitching);
     assert.deepEqual(await total(p),{correct:1,wrong:0});
     assert.equal(await p.locator("#board-image").isVisible(),false);
+    assert.equal(await p.locator("#board-image").getAttribute("src"),null);
+    assert.equal(await p.locator("#answer-panel").isVisible(),false);
     assert.equal(await p.evaluate(()=>state.current),null);
     await p.locator("#sort-button").click();
     await p.locator("#board-google-button button").waitFor({state:"visible"});
@@ -240,6 +242,8 @@ async function main(){
     await sync(q);
     await q.waitForFunction(()=>cloudAccount?.needsLogin);
     assert.equal(await q.locator("#board-image").isVisible(),false);
+    assert.equal(await q.locator("#board-image").getAttribute("src"),null);
+    assert.equal(await q.locator("#answer-panel").isVisible(),false);
     assert.equal(await q.evaluate(()=>state.current),null);
     await login(q,"alice");
     assert.deepEqual(await total(q),{correct:0,wrong:0},"erased data cannot return on re-login");

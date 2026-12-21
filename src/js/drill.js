@@ -292,9 +292,11 @@ function renderLoginRequired() {
   elements.card.classList.add("is-login-required");
   elements.emptyFilterRecovery.hidden = true;
   document.getElementById("board-login").hidden = false;
+  elements.board.hidden = true;
   elements.board.removeAttribute("src");
   delete elements.board.dataset.failedUrl;
   elements.board.alt = "";
+  elements.answerPanel.hidden = true;
   elements.answerPanel.inert = true;
   resetBoardQueue({clearCache:true});
   announceDrill("Sign in with Google to practice.");
@@ -307,6 +309,8 @@ function renderCurrent(pool = activePool()) {
   if (!drillAccessAllowed()) { renderLoginRequired(); return; }
   elements.card.classList.remove("is-login-required");
   document.getElementById("board-login").hidden = true;
+  elements.board.hidden = false;
+  elements.answerPanel.hidden = false;
   elements.answerPanel.inert = false;
 
   if (!state.current || !pool.some((position) => position.id === state.current.id)) {
