@@ -1,11 +1,10 @@
 """Verify one Dependabot integration at a time; never run PR code with write access."""
-import base64
 import json
 import os
 import re
+import subprocess
 import time
-from urllib.error import HTTPError
-from urllib.parse import quote, urlencode
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "yanagibackgammon/position-drill")
@@ -38,9 +37,12 @@ def api(path, method="GET", body=None):
         return json.loads(raw) if raw else None
 
 
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True, stderr=subprocess.PIPE).strip()
+
+
 def contents(path, ref):
-    data = api("/contents/" + quote(path, safe="/") + "?" + urlencode({"ref": ref}))
-    return base64.b64decode(data["content"]).decode()
+    return git("show", ref + ":" + path)
 
 
 def main_sha():
@@ -75,29 +77,28 @@ def npm_update_allowed(before, after):
 
 
 def inspect(number):
-    # GitHub computes mergeability asynchronously; wait briefly for a real result.
-    for _ in range(10):
-        p = api(f"/pulls/{number}")
-        if p["state"] != "open" or p["draft"] or p["user"]["login"] != BOT:
-            return None
-        if p["base"]["ref"] != "main" or not p["head"]["ref"].startswith("dependabot/"):
-            return None
-        if p.get("mergeable") is not None:
-            break
-        time.sleep(2)
-    base = main_sha()
-    head, candidate = p["head"]["sha"], p.get("merge_commit_sha")
-    if not p.get("mergeable") or not candidate or p["base"]["sha"] != base:
-        print(f"PR #{number}: merge ref unavailable or conflicted; leave open")
+    p = api(f"/pulls/{number}")
+    if p["state"] != "open" or p["draft"] or p["user"]["login"] != BOT:
         return None
-    if not all(SHA.fullmatch(x) for x in (base, head, candidate)):
+    if p["base"]["ref"] != "main" or not p["head"]["ref"].startswith("dependabot/"):
         return None
-    commit = api("/git/commits/" + candidate)
-    if [parent["sha"] for parent in commit["parents"]] != [base, head]:
-        print(f"PR #{number}: merge ref is not based on the current main")
+    base, head = main_sha(), p["head"]["sha"]
+    if not all(SHA.fullmatch(x) for x in (base, head)):
+        return None
+    # Compute the merge tree ourselves against live main. No checkout or code
+    # execution from the dependency branch occurs in selection/merge jobs.
+    try:
+        git("fetch", "--no-tags", "origin", base, head)
+        candidate = git("merge-tree", "--write-tree", base, head)
+    except subprocess.CalledProcessError:
+        print(f"PR #{number}: integration conflict or fetch failure; leave open")
+        return None
+    if not SHA.fullmatch(candidate):
         return None
     files = api(f"/pulls/{number}/files?per_page=100")
     paths = {f["filename"] for f in files}
+    if set(git("diff", "--name-only", base, candidate).splitlines()) != paths:
+        return None
     if len(files) != p["changed_files"] or any(f["status"] != "modified" for f in files):
         return None
     major = ""
@@ -121,7 +122,7 @@ def inspect(number):
         print(f"PR #{number}: outside automatic policy; leave for review")
         return None
     return {"number": str(number), "base": base, "head": head,
-            "candidate": candidate, "major": major, "tree": commit["tree"]["sha"]}
+            "candidate": candidate, "major": major, "tree": candidate}
 
 
 def select():

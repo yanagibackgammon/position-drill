@@ -7,6 +7,9 @@ on:
       - 'scripts/dependency_maintenance.py'
   schedule:
     - cron: '37 19 * * *'
+  workflow_run:
+    workflows: ["Build and deploy Position Drill"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       remaining:
@@ -23,7 +26,7 @@ concurrency:
 
 jobs:
   select:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -38,6 +41,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - id: select
         env:
           GH_TOKEN: ${{ github.token }}
@@ -53,7 +57,9 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     with:
       verify_only: true
-      checkout_ref: ${{ needs.select.outputs.candidate }}
+      checkout_ref: ${{ needs.select.outputs.base }}
+      merge_head: ${{ needs.select.outputs.head }}
+      expected_tree: ${{ needs.select.outputs.candidate }}
 
   major-smoke:
     needs: select
@@ -64,8 +70,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.select.outputs.candidate }}
+          ref: ${{ needs.select.outputs.base }}
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -93,6 +100,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.select.outputs.number }}

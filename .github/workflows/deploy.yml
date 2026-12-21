@@ -17,6 +17,12 @@ on:
       checkout_ref:
         type: string
         required: true
+      merge_head:
+        type: string
+        required: true
+      expected_tree:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -39,6 +45,17 @@ jobs:
           ref: ${{ inputs.checkout_ref || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Reproduce exact dependency integration
+        if: inputs.verify_only
+        env:
+          MERGE_HEAD: ${{ inputs.merge_head }}
+          EXPECTED_TREE: ${{ inputs.expected_tree }}
+        run: |
+          test "$MERGE_HEAD" != "" && test "$EXPECTED_TREE" != ""
+          git fetch --no-tags origin "$MERGE_HEAD"
+          git -c user.name=CI -c user.email=ci@example.invalid merge --no-commit --no-ff "$MERGE_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
 
       - name: Set up Python
         uses: actions/setup-python@v6
