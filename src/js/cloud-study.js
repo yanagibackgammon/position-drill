@@ -172,13 +172,14 @@ async function cloudRead(account){
 function cloudLocalGenerationChanged(account){
   if(cloudAccount!==account)return;
   account.needsLogin=true;
+  cloudSaveSession(null,account.token);
   cloudNotice="Cloud account history changed. Sign in again.";
   // Do not continue displaying or writing a deleted generation in this tab.
   cloudSnapshot=null;state.progress={};state.daily={day:quizDayKey(),correct:0,wrong:0};
   totalCache=null;updatePositionRecord();updateCounts();updateTotals();cloudRender();
 }
 function cloudPublish(account,snapshot){
-  if(cloudAccount!==account||(cloudSnapshot&&snapshot.revision<=cloudSnapshot.revision))return;
+  if(cloudAccount!==account||account.needsLogin||(cloudSnapshot&&snapshot.revision<=cloudSnapshot.revision))return;
   cloudSnapshot=snapshot;
   const view=cloudStudyView(snapshot);
   state.progress=view.progress;

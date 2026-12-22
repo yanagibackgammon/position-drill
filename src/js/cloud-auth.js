@@ -25,14 +25,65 @@ function cloudCredentialPicture(credential,userId){
     return payload.sub===userId?cloudSafePicture(payload.picture):"";
   }catch{return "";}
 }
-function cloudSaveSession(account){
+function cloudSessionValue(account){
+  return JSON.stringify(account?{userId:account.userId,token:account.token,expiresAt:account.expiresAt,
+    generation:account.generation,picture:cloudSafePicture(account.picture)}:null);
+}
+function cloudParseSession(raw){
+  try{const value=JSON.parse(raw||"null");return cloudSessionShape(value)?{...value,picture:cloudSafePicture(value.picture)}:null;}catch{return null;}
+}
+function cloudReadTabSession(){
+  try{return cloudParseSession(sessionStorage.getItem(CLOUD_SESSION_KEY));}catch{return null;}
+}
+function cloudClearTabSession(){
+  try{sessionStorage.removeItem(CLOUD_SESSION_KEY);}catch{}
+}
+// Remember the app session (not the Google credential) on the same browser.
+// A null marker prevents another old tab from migrating a logged-out session.
+function cloudSaveSession(account,expectedToken=null){
   try{
-    if(account)sessionStorage.setItem(CLOUD_SESSION_KEY,JSON.stringify({userId:account.userId,token:account.token,expiresAt:account.expiresAt,generation:account.generation,picture:cloudSafePicture(account.picture)}));
-    else sessionStorage.removeItem(CLOUD_SESSION_KEY);
-  }catch{}
+    const current=cloudParseSession(localStorage.getItem(CLOUD_SESSION_KEY));
+    if(expectedToken&&current&&current.token!==expectedToken){
+      cloudClearTabSession();return;
+    }
+    localStorage.setItem(CLOUD_SESSION_KEY,cloudSessionValue(account));
+    cloudClearTabSession();
+  }catch{
+    // If persistent storage is blocked, retain the former tab-only behavior.
+    try{
+      const current=cloudReadTabSession();
+      if(expectedToken&&current&&current.token!==expectedToken)return;
+      if(account)sessionStorage.setItem(CLOUD_SESSION_KEY,cloudSessionValue(account));
+      else cloudClearTabSession();
+    }catch{}
+  }
 }
 function cloudLoadSession(){
-  try{const value=JSON.parse(sessionStorage.getItem(CLOUD_SESSION_KEY)||"null");return cloudSessionShape(value)?{...value,picture:cloudSafePicture(value.picture)}:null;}catch{return null;}
+  try{
+    const raw=localStorage.getItem(CLOUD_SESSION_KEY);
+    if(raw!==null){cloudClearTabSession();return cloudParseSession(raw);}
+    const legacy=cloudReadTabSession();
+    if(legacy)cloudSaveSession(legacy);
+    return legacy;
+  }catch{return cloudReadTabSession();}
+}
+function cloudSessionChanged(event){
+  if(event.key!==CLOUD_SESSION_KEY&&event.key!==null)return;
+  const account=cloudAccount;
+  if(!account||account.needsLogin)return;
+  try{
+    if(event.storageArea!==localStorage)return;
+    const saved=cloudParseSession(localStorage.getItem(CLOUD_SESSION_KEY));
+    if(saved?.token===account.token)return;
+  }catch{return;}
+  // Never let another tab keep using or re-save a superseded session.
+  account.needsLogin=true;
+  cloudDeleteIntent=null;
+  if(cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
+  cloudSnapshot=null;state.progress={};state.daily={day:quizDayKey(),correct:0,wrong:0};
+  totalCache=null;
+  cloudNotice="Sign-in changed in another tab. Reload or sign in again.";
+  resetCurrentSelection();renderCurrent();cloudRender();
 }
 async function cloudSignIn(credential,nonce){
   if(cloudSwitching||judging||typeof credential!=="string")return;
@@ -74,7 +125,7 @@ async function cloudLogout(){
   try{
     // Read original guest data, never the current account view.
     const [progress,daily]=await Promise.all([loadProgress(),loadDaily()]);
-    cloudAccount=null;cloudSnapshot=null;cloudSaveSession(null);
+    cloudAccount=null;cloudSnapshot=null;cloudSaveSession(null,account.token);
     document.getElementById("cloud-google-button")?.replaceChildren();
     document.getElementById("board-google-button")?.replaceChildren();
     state.progress=progress;state.daily=daily;totalCache=null;
@@ -112,7 +163,7 @@ async function cloudExecuteDelete(){
       const next=blankCloudSnapshot("deleted");next.revision=previous.revision+1;
       return {writes:[[key,next]],result:true};
     });
-    cloudAccount=null;cloudSnapshot=null;cloudSaveSession(null);
+    cloudAccount=null;cloudSnapshot=null;cloudSaveSession(null,account.token);
     try{localStorage.setItem(CLOUD_CHANGE_KEY,crypto.randomUUID());}catch{}
     document.getElementById("cloud-google-button")?.replaceChildren();
     document.getElementById("board-google-button")?.replaceChildren();
@@ -120,7 +171,7 @@ async function cloudExecuteDelete(){
     resetCurrentSelection();renderCurrent();
     cloudNotice=cleared.ok?"Cloud history deleted.":"Cloud history deleted. Clear this site's browser data to remove the remaining local copy.";
   }catch(error){
-    if(error.status===401)account.needsLogin=true;
+    if(error.status===401){account.needsLogin=true;cloudSaveSession(null,account.token);}
     cloudNotice="Deletion could not be confirmed. Sign in again to verify before retrying.";
   }finally{cloudSwitching=false;cloudRender();if(cloudAccount===account)cloudSchedule(0);}
 }

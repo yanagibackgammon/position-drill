@@ -4,9 +4,39 @@ const {webcrypto}=require("node:crypto");
 const {frontendSource}=require("./frontend_source");
 const source=frontendSource().replace(/\nstart\(\);\s*$/,"\n");
 const element=()=>({hidden:true,textContent:"",classList:{add(){},remove(){},toggle(){}},style:{},querySelector(){return element()},querySelectorAll(){return []},addEventListener(){},setAttribute(){}});
-const ctx={console,URL,Date,Math,Map,Set,crypto:webcrypto,window:{location:{href:"https://example.test/position-drill/"},setTimeout(){return 0},clearTimeout(){}},document:{getElementById:element,querySelector:element,querySelectorAll:()=>[]},localStorage:{getItem(){return null},setItem(){}},Image:function(){}};
+const makeStorage=()=>{const values=new Map();return {getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,String(v)),removeItem:k=>values.delete(k)};};
+const ctx={console,URL,Date,Math,Map,Set,crypto:webcrypto,window:{location:{href:"https://example.test/position-drill/"},setTimeout(){return 0},clearTimeout(){}},document:{getElementById:element,querySelector:element,querySelectorAll:()=>[]},localStorage:makeStorage(),sessionStorage:makeStorage(),Image:function(){}};
 vm.createContext(ctx);vm.runInContext(source,ctx);
 const run=s=>vm.runInContext(s,ctx);
+
+// Persistent app session, legacy migration, and protection against a stale tab.
+const key=run("CLOUD_SESSION_KEY");
+const a={userId:"111",token:"a".repeat(64),expiresAt:Math.floor(Date.now()/1000)+86400,generation:"legacy",picture:"https://lh3.googleusercontent.com/photo"};
+const b={...a,token:"b".repeat(64)};
+ctx.savedA=a;ctx.savedB=b;
+ctx.sessionStorage.setItem(key,JSON.stringify(a));
+assert.equal(run("cloudLoadSession().token"),a.token);
+assert.equal(JSON.parse(ctx.localStorage.getItem(key)).token,a.token);
+assert.equal(ctx.sessionStorage.getItem(key),null);
+run("cloudSaveSession(savedB)");
+assert.equal(run("cloudLoadSession().token"),b.token);
+run("cloudSaveSession(null,savedA.token)");
+assert.equal(run("cloudLoadSession().token"),b.token,"stale tab cannot clear the newer session");
+run("cloudSaveSession(null,savedB.token)");
+assert.equal(run("cloudLoadSession()"),null);
+ctx.sessionStorage.setItem(key,JSON.stringify(a));
+assert.equal(run("cloudLoadSession()"),null,"signed-out marker blocks a legacy tab from restoring");
+assert.equal(ctx.sessionStorage.getItem(key),null);
+assert.equal(ctx.localStorage.getItem(key),"null");
+const persistent=ctx.localStorage;
+ctx.localStorage={getItem(){throw Error("blocked")},setItem(){throw Error("blocked")}};
+run("cloudSaveSession(savedA)");
+assert.equal(run("cloudLoadSession().token"),a.token,"tab-only fallback when persistent storage is blocked");
+run("cloudSaveSession(null,savedA.token)");
+assert.equal(run("cloudLoadSession()"),null);
+ctx.localStorage=persistent;
+console.log("ok - persistent session, migration, logout marker, stale-tab protection and storage fallback");
+
 run(`
   const q={id:"old",xgid:"abc",decisionKind:"checker"};
   const k=progressKey(q),day="2026-12-12";

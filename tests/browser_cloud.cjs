@@ -191,11 +191,21 @@ async function main(){
     await sync(q);await sync(p);
     await p.waitForFunction(()=>cloudSnapshot.pending.length===0&&cachedTotalRecord().correct===2&&cachedTotalRecord().wrong===1);
     await q.waitForFunction(()=>cloudSnapshot.pending.length===0&&cachedTotalRecord().correct===2&&cachedTotalRecord().wrong===1);
-    console.log("Cloud test: reload and account separation");
+    console.log("Cloud test: reload, new tab persistence and account separation");
     // Reload preserves account and local cache; no guest overwrite.
     await p.reload({waitUntil:"domcontentloaded"});
     await p.waitForFunction(()=>cloudAccount?.userId==="111"&&!cloudSwitching&&cachedTotalRecord().correct===2);
     await p.locator("#cloud-menu-photo").waitFor({state:"visible"});
+    // A fresh top-level page has no old tab sessionStorage. The same browser
+    // profile must restore the account without invoking Google again.
+    const reopened=await a.context.newPage();
+    reopened.on("pageerror",e=>a.errors.push(String(e)));
+    await reopened.goto(base,{waitUntil:"domcontentloaded"});
+    await reopened.waitForFunction(()=>cloudAccount?.userId==="111"&&!cloudSwitching&&state.current&&cachedTotalRecord().correct===2);
+    assert.equal(await reopened.locator("#board-login").isVisible(),false);
+    assert.equal(await reopened.evaluate(()=>sessionStorage.getItem(CLOUD_SESSION_KEY)),null);
+    assert.equal(await reopened.evaluate(()=>cloudLoadSession()?.token),await p.evaluate(()=>cloudAccount.token));
+    assert.equal(a.getGISRequests(),1,"restored sessions must not load Google sign-in");
     await accountMenu(p);
     await p.locator("#cloud-signout").click();
     await p.waitForFunction(()=>!cloudAccount&&!cloudSwitching);
@@ -204,6 +214,13 @@ async function main(){
     assert.equal(await p.locator("#board-image").getAttribute("src"),null);
     assert.equal(await p.locator("#answer-panel").isVisible(),false);
     assert.equal(await p.evaluate(()=>state.current),null);
+    await reopened.waitForFunction(()=>!drillAccessAllowed()&&state.current===null);
+    assert.equal(await reopened.locator("#board-image").isVisible(),false);
+    await reopened.reload({waitUntil:"domcontentloaded"});
+    await reopened.waitForFunction(()=>cloudEnabled&&!cloudSwitching&&!cloudAccount&&state.positions.length);
+    assert.equal(await reopened.evaluate(()=>cloudLoadSession()),null);
+    await reopened.locator("#board-google-button button").waitFor({state:"visible"});
+    await reopened.close();
     await p.locator("#sort-button").click();
     await p.locator("#board-google-button button").waitFor({state:"visible"});
     assert.equal(await p.locator("#cloud-menu-avatar").getAttribute("hidden"),"");
@@ -241,6 +258,7 @@ async function main(){
     assert.deepEqual(await total(p),{correct:1,wrong:0},"guest data survives erasure");
     await sync(q);
     await q.waitForFunction(()=>cloudAccount?.needsLogin);
+    assert.equal(await q.evaluate(()=>cloudLoadSession()),null,"revoked token is not restored on next visit");
     assert.equal(await q.locator("#board-image").isVisible(),false);
     assert.equal(await q.locator("#board-image").getAttribute("src"),null);
     assert.equal(await q.locator("#answer-panel").isVisible(),false);

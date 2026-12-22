@@ -103,7 +103,7 @@ async function initCloudStudy(){
   document.getElementById("cloud-delete").addEventListener("click",cloudDeleteHistory);
   document.getElementById("cloud-cancel-delete").addEventListener("click",cloudCancelDelete);
   window.addEventListener("online",()=>cloudSchedule(0));
-  window.addEventListener("storage",e=>{if(e.key===CLOUD_CHANGE_KEY)void cloudRefreshLocal();});
+  window.addEventListener("storage",e=>{cloudSessionChanged(e);if(e.key===CLOUD_CHANGE_KEY)void cloudRefreshLocal();});
   document.addEventListener("visibilitychange",()=>{
     if(!document.hidden&&cloudAccount)cloudSchedule(0);
     else if(!cloudSnapshot?.pending.length&&cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
@@ -112,8 +112,8 @@ async function initCloudStudy(){
     cloudSwitching=true;
     try{
       await cloudActivate({...restored,verified:false,needsLogin:restored.expiresAt<=Math.floor(Date.now()/1000)});
-      if(cloudAccount.needsLogin)cloudNotice="Session expired — sign in again to sync.";
-    }catch{cloudSaveSession(null);cloudNotice="Account storage unavailable or changed. Sign in again; guest history is unchanged.";}
+      if(cloudAccount.needsLogin){cloudSaveSession(null,restored.token);cloudNotice="Session expired — sign in again to sync."; }
+    }catch{cloudSaveSession(null,restored.token);cloudNotice="Account storage unavailable or changed. Sign in again; guest history is unchanged.";}
     finally{cloudSwitching=false;}
     if(cloudAccount)cloudSchedule(0);
   }

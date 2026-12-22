@@ -44,12 +44,13 @@ async function cloudSync(){
       if((remote.generation||"legacy")!==cloudGeneration(account)){
         const e=Error("Account changed");e.status=401;throw e;
       }
-      account.generation=remote.generation;account.verified=true;cloudSaveSession(account);
+      if(cloudAccount!==account||account.needsLogin)return;
+      account.generation=remote.generation;account.verified=true;
     }
     let more=false;
     // Limit one flush to four requests, yielding to the UI and free quota.
     for(let i=0;i<4;i++){
-      if(cloudAccount!==account||cloudSwitching)return;
+      if(cloudAccount!==account||cloudSwitching||account.needsLogin)return;
       const before=await cloudRead(account);
       const submitted=before.pending.slice(0,CLOUD_BATCH);
       const page=await cloudRequest("/v1/sync",{method:"POST",account,body:{cursor:before.cursor,anchor:before.anchor||null,events:submitted,generation:cloudGeneration(account)}});
@@ -60,6 +61,7 @@ async function cloudSync(){
         cloudApplyPage(before,page,before.cursor,submitted);
         next=before;
       }else next=await cloudMutate(account,s=>cloudApplyPage(s,page,before.cursor,submitted));
+      if(cloudAccount!==account||account.needsLogin)return;
       cloudPublish(account,next);
       more=page.hasMore||next.pending.length>0;
       if(!more)break;
@@ -75,6 +77,7 @@ async function cloudSync(){
       account.syncPaused=true;
     }else if(error.status===401||error.code==="account_generation_changed"){
       account.needsLogin=true;
+      cloudSaveSession(null,account.token);
       cloudNotice="Session expired — sign in again to sync. Local answers are retained.";
     }else{
       cloudNotice=error.status===429?"Sync limit reached — answers saved on this device. Retrying automatically.":"Sync unavailable — answers saved on this device.";
@@ -88,10 +91,11 @@ async function cloudSync(){
 }
 async function cloudActivate(account){
   const snapshot=account.verified?await cloudPrepareGeneration(account):await cloudRead(account);
+  if(!account.verified&&cloudLoadSession()?.token!==account.token)throw Error("Saved session changed");
   cloudAccount=account;
   cloudSnapshot=null;
   cloudRetry=0;cloudRetryAfter=0;cloudNotice="Saved account history loaded.";
-  cloudSaveSession(account);
+  if(account.verified)cloudSaveSession(account);
   cloudPublish(account,snapshot);
   resetCurrentSelection();renderCurrent();
 }
