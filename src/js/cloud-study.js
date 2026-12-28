@@ -6,6 +6,8 @@ const CLOUD_CHANGE_KEY = "position-drill-cloud-change-v1";
 const CLOUD_BATCH = 32;
 const CLOUD_POLL_MS = 60000;
 const CLOUD_FLUSH_MS = 5000;
+const MOBILE_CLOUD_POLL_MS = 120000;
+const MOBILE_CLOUD_FLUSH_MS = 15000;
 let cloudAccount = null, cloudSnapshot = null, cloudSwitching = false;
 let cloudTimer = null, cloudDueAt = 0, cloudBusy = null, cloudRetry = 0, cloudGooglePromise = null;
 let cloudEnabled = false, cloudNotice = "", cloudRetryAfter = 0, cloudDeleteIntent = null;
@@ -185,7 +187,9 @@ function cloudPublish(account,snapshot){
   state.progress=view.progress;
   state.daily=view.daily;
   totalCache=null;
-  updatePositionRecord();updateCounts();updateTotals();refillBoardQueue();
+  updatePositionRecord();updateCounts();updateTotals();
+  // A judged answer immediately selects another question; do not preload twice.
+  if (!judging && state.current && !document.hidden) refillBoardQueue();
   cloudRender();
 }
 function cloudDailyRecord(){
@@ -215,7 +219,7 @@ async function cloudPersistAnswer(position,result){
   if(!cloudValidEvent(e))throw Error("Invalid answer");
   const snapshot=await cloudMutate(account,s=>s.pending.push(e));
   cloudPublish(account,snapshot);
-  cloudSchedule(CLOUD_FLUSH_MS);
+  cloudSchedule(cloudFlushDelay());
   return true;
 }
 function cloudLegacyEvents(progress,daily,snapshot,positions){

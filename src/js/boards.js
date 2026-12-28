@@ -23,23 +23,82 @@ function absoluteCubeActionBoardUrl(candidate) {
 }
 
 const boardPreloadCache = new Map();
+let networkPressureUntil = 0;
+
+function lowResourceDevice() {
+  const memory = window.navigator?.deviceMemory;
+  return !!window.matchMedia?.(SMARTPHONE_MEDIA_QUERY)?.matches
+    || !!window.matchMedia?.("(pointer: coarse)")?.matches
+    || (Number.isFinite(memory) && memory <= 4);
+}
+
+function networkConstrained() {
+  const c = window.navigator?.connection;
+  return document.hidden || window.navigator?.onLine === false || c?.saveData
+    || ["slow-2g", "2g", "3g"].includes(c?.effectiveType)
+    || (typeof c?.downlink === "number" && c.downlink < 1.5)
+    || (typeof c?.rtt === "number" && c.rtt >= 500)
+    || Date.now() < networkPressureUntil;
+}
+
+function noteNetworkPressure() {
+  networkPressureUntil = Math.max(networkPressureUntil, Date.now() + NETWORK_PRESSURE_MS);
+}
+
+function preloadPolicy() {
+  if (document.hidden || window.navigator?.onLine === false || window.navigator?.connection?.saveData
+      || Date.now() < networkPressureUntil) {
+    return { queue: 1, boards: 0, analyses: 0, answers: false, pending: 0 };
+  }
+  if (lowResourceDevice() || networkConstrained()) {
+    return { queue: 1, boards: 1, analyses: 0, answers: false, pending: 1 };
+  }
+  return { queue: BOARD_PRELOAD_COUNT, boards: BOARD_PRELOAD_COUNT, analyses: 1, answers: true, pending: 3 };
+}
+
+function boardCacheLimit() {
+  return lowResourceDevice() || networkConstrained() ? MOBILE_BOARD_CACHE_LIMIT : BOARD_PRELOAD_CACHE_LIMIT;
+}
+
+function removeBoardPreload(url, image) {
+  if (boardPreloadCache.get(url) !== image) return;
+  boardPreloadCache.delete(url);
+  image.onerror = null;
+  // Do not force decoding or retain a detached, still-loading image.
+  // Chromium/WebKit can release its speculative interest in this request.
+  if (!image.complete) image.removeAttribute?.("src");
+}
 
 function trimBoardPreloadCache() {
-  while (boardPreloadCache.size > BOARD_PRELOAD_CACHE_LIMIT) {
-    const oldestKey = boardPreloadCache.keys().next().value;
-    boardPreloadCache.delete(oldestKey);
+  while (boardPreloadCache.size > boardCacheLimit()) {
+    const [url, image] = boardPreloadCache.entries().next().value;
+    removeBoardPreload(url, image);
   }
+}
+
+function pruneBoardPreloads(allowed) {
+  for (const [url, image] of boardPreloadCache) {
+    if (!image.complete && !allowed.has(url)) removeBoardPreload(url, image);
+  }
+  const pending = [...boardPreloadCache].filter(([, image]) => !image.complete);
+  for (const [url, image] of pending.slice(0, Math.max(0, pending.length - preloadPolicy().pending))) {
+    removeBoardPreload(url, image);
+  }
+  trimBoardPreloadCache();
 }
 
 function preloadBoardUrl(url) {
   if (!url) return;
-
+  const policy = preloadPolicy();
+  if (!policy.pending) return;
   if (boardPreloadCache.has(url)) {
     const cached = boardPreloadCache.get(url);
     boardPreloadCache.delete(url);
     boardPreloadCache.set(url, cached);
     return;
   }
+  const pending = [...boardPreloadCache.values()].filter(image => !image.complete).length;
+  if (pending >= policy.pending) return;
 
   const image = new Image();
   image.decoding = "async";
@@ -50,19 +109,6 @@ function preloadBoardUrl(url) {
   boardPreloadCache.set(url, image);
   image.src = url;
   trimBoardPreloadCache();
-
-  if (typeof image.decode === "function") {
-    image.decode().catch(() => {});
-  }
-}
-
-function preloadPolicy() {
-  const connection = window.navigator?.connection;
-  if (connection?.saveData) return { queue: 1, boards: 0, analyses: 0, answers: false };
-  if (["slow-2g", "2g", "3g"].includes(connection?.effectiveType)) {
-    return { queue: 1, boards: 1, analyses: 0, answers: false };
-  }
-  return { queue: BOARD_PRELOAD_COUNT, boards: BOARD_PRELOAD_COUNT, analyses: 1, answers: true };
 }
 
 function preloadBoard(position) {
@@ -70,19 +116,28 @@ function preloadBoard(position) {
 }
 
 function preloadQueuedPositions(policy) {
-  // The current question and its requested analysis have priority over future
-  // questions. First warm board images, then at most one speculative chunk.
-  state.boardQueue.slice(0, policy.boards).forEach(preloadBoard);
-  const currentPath = state.current?.analysisPath;
-  const paths = new Set(currentPath ? [currentPath] : []);
-  let remaining = policy.analyses;
-  for (const position of state.boardQueue) {
-    if (remaining <= 0) break;
-    if (!position.analysisPath || paths.has(position.analysisPath)) continue;
-    paths.add(position.analysisPath);
-    remaining--;
-    loadPositionAnalysis(position).catch(() => {});
+  const current = state.current;
+  const queued = state.boardQueue.slice(0, policy.boards);
+  const allowed = new Set(current ? [absoluteBoardUrl(current), elements.board.src] : []);
+  if (current && policy.answers) allowed.add(absoluteBoardUrl(current, { showPip: true }));
+  if (current && policy.answers && Array.isArray(current.candidates) && current.decisionKind === "checker") {
+    const best = orderedCheckerCandidates(current)[0];
+    if (best) allowed.add(absoluteCheckerMoveBoardUrl(best));
   }
+  for (const position of queued) allowed.add(absoluteBoardUrl(position));
+  pruneBoardPreloads(policy.pending ? allowed : new Set());
+  const currentPath = current?.analysisPath;
+  const next = policy.analyses ? state.boardQueue.find(p => p.analysisPath && p.analysisPath !== currentPath) : null;
+  cancelStaleAnalysis(new Set([currentPath, next?.analysisPath]));
+  trimAnalysisCache();
+  queued.forEach(preloadBoard);
+  if (next) loadPositionAnalysis(next).catch(() => {});
+}
+
+function suspendSpeculativePreloads() {
+  pruneBoardPreloads(new Set());
+  cancelStaleAnalysis(new Set([state.current?.analysisPath]));
+  trimAnalysisCache();
 }
 
 function preloadAnswerBoards(position) {
@@ -96,10 +151,11 @@ function preloadAnswerBoards(position) {
 
 function resetBoardQueue({ clearCache = false } = {}) {
   state.boardQueue = [];
+  suspendSpeculativePreloads();
   if (clearCache) {
     for (const url of boardPreloadCache.keys()) {
       if (!CONTENT_BOARD_PATH_PATTERN.test(new URL(url).pathname)) {
-        boardPreloadCache.delete(url);
+        removeBoardPreload(url, boardPreloadCache.get(url));
       }
     }
     orderedPoolCache = null;
@@ -111,6 +167,7 @@ function resetBoardQueue({ clearCache = false } = {}) {
 function refillBoardQueue(pool = activePool()) {
   if (!pool.length) {
     state.boardQueue = [];
+    suspendSpeculativePreloads();
     return;
   }
 

@@ -13,6 +13,50 @@ async function audit(page,label){
   // are reported for review; automated checks are not WCAG certification.
   assert.equal(issues.filter(v=>v.impact==="critical").length,0,"critical accessibility failure");
 }
+async function mobileEndurance(browser){
+  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+  try {
+    await context.route("https://accounts.google.com/**",r=>r.abort());
+    await context.route("https://position-drill-sync.nobusukeyanagi-backgammon.workers.dev/**",r=>r.abort());
+    const page=await context.newPage(),errors=[];
+    page.on("pageerror",e=>errors.push(String(e)));
+    await page.route(/\/app\.js(?:\?|$)/,async route=>{
+      const response=await route.fetch(), source=await response.text();
+      assert.ok(source.includes("function drillAccessAllowed() {"));
+      await route.fulfill({response,body:source.replace("function drillAccessAllowed() {","function drillAccessAllowed() { return true; } function unusedDrillAccessAllowed() {")});
+    });
+    await page.goto(base,{waitUntil:"domcontentloaded"});await ready(page);
+    const session=await context.newCDPSession(page);
+    await session.send("HeapProfiler.collectGarbage");
+    const before=(await session.send("Runtime.getHeapUsage")).usedSize;
+    let maxBoards=0,maxAnalysis=0,maxActive=0,maxPendingBoards=0;
+    const started=Date.now();
+    for(let i=0;i<300;i++){
+      if(i%5===0){
+        await page.locator("#answer-button").click();
+        await page.waitForFunction(()=>state.answered);
+        await page.locator("#correct-button").click();
+        await page.waitForFunction(()=>!state.answered&&!judging);
+      }else await page.locator("#next-button").click();
+      await ready(page);
+      const counts=await page.evaluate(()=>({boards:boardPreloadCache.size,analysis:analysisCache.size,
+        active:analysisInFlight.size,pendingBoards:[...boardPreloadCache.values()].filter(image=>!image.complete).length,policy:preloadPolicy(),queued:state.boardQueue.length}));
+      maxBoards=Math.max(maxBoards,counts.boards);
+      maxAnalysis=Math.max(maxAnalysis,counts.analysis);
+      maxActive=Math.max(maxActive,counts.active);
+      maxPendingBoards=Math.max(maxPendingBoards,counts.pendingBoards);
+      assert.ok(counts.policy.boards<=1&&counts.policy.analyses===0&&!counts.policy.answers);
+      assert.ok(counts.queued<=1&&counts.boards<=4&&counts.analysis<=6&&counts.active<=1&&counts.pendingBoards<=1,"mobile resource budget exceeded");
+    }
+    await page.evaluate(async()=>{await Promise.allSettled([...analysisCache.values()]);});
+    await session.send("HeapProfiler.collectGarbage");
+    const after=(await session.send("Runtime.getHeapUsage")).usedSize;
+    assert.equal(await page.evaluate(()=>cachedTotalRecord().correct),60);
+    assert.ok(after-before<50*1024*1024,"mobile retained-heap regression");
+    assert.deepEqual(errors,[]);
+    console.log("300-question mobile endurance: "+JSON.stringify({ms:Date.now()-started,heapBefore:before,heapAfter:after,maxBoards,maxAnalysis,maxActive,maxPendingBoards,correct:60}));
+  }finally{await context.close();}
+}
 async function main(){
   const browser=await chromium.launch({headless:true});
   try{
@@ -71,6 +115,7 @@ async function main(){
     assert.equal(page.url(),legacyDestination,"legacy terms URL must redirect to combined terms section");
     assert.deepEqual(errors,[]);
     await context.close();
+    await mobileEndurance(browser);
   }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

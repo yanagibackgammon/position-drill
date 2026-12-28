@@ -1,10 +1,16 @@
 // Dataset validation, network and recovery
 const analysisCache = new Map();
+const analysisInFlight = new Map();
+const analysisBackupRecent = new Set();
 let answerRequestedFor = null;
 
-async function fetchJSON(url, cache = "no-cache") {
+async function fetchJSON(url, cache = "no-cache", signal = null) {
+  if (signal?.aborted) throw signal.reason;
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const cancel = () => controller.abort();
+  signal?.addEventListener("abort", cancel, { once: true });
+  const timeout = window.setTimeout(cancel, FETCH_TIMEOUT_MS);
+  const started = Date.now();
   try {
     const response = await fetch(url, { cache, signal: controller.signal });
     if (!response.ok) {
@@ -12,18 +18,26 @@ async function fetchJSON(url, cache = "no-cache") {
       error.status = response.status;
       throw error;
     }
-    return await response.json();
+    const result = await response.json();
+    if (signal?.aborted) throw signal.reason;
+    if (Date.now() - started >= 2500) noteNetworkPressure();
+    return result;
+  } catch (error) {
+    if (!signal?.aborted && (!error.status || error.status === 429 || error.status >= 500)) noteNetworkPressure();
+    throw error;
   } finally {
     window.clearTimeout(timeout);
+    signal?.removeEventListener("abort", cancel);
   }
 }
 
-async function fetchWithCacheFallback(url, cache = "no-cache") {
+async function fetchWithCacheFallback(url, cache = "no-cache", signal = null) {
   try {
-    return await fetchJSON(url, cache);
+    return await fetchJSON(url, cache, signal);
   } catch (error) {
-    // A previously cached response can keep the drill usable offline.
-    try { return await fetchJSON(url, cache === "force-cache" ? "reload" : "force-cache"); }
+    // An intentionally cancelled request must never go on to retry.
+    if (signal?.aborted || (cache === "force-cache" && (window.navigator?.onLine === false || (lowResourceDevice() && Date.now() < networkPressureUntil)))) throw error;
+    try { return await fetchJSON(url, cache === "force-cache" ? "reload" : "force-cache", signal); }
     catch { throw error; }
   }
 }
@@ -36,7 +50,10 @@ function validAnalysisChunk(chunk) {
 }
 
 function storeAnalysisBackup(path, chunk) {
-  if (!validAnalysisChunk(chunk)) return;
+  if (!validAnalysisChunk(chunk) || analysisBackupRecent.has(path)) return;
+  analysisBackupRecent.add(path);
+  // Remember only a small recent set; immutable data need not be written again.
+  while (analysisBackupRecent.size > ANALYSIS_BACKUP_LIMIT) analysisBackupRecent.delete(analysisBackupRecent.values().next().value);
   // A small bounded cache, separate from permanent study records.
   updateLocalDB([ANALYSIS_BACKUP_KEY], values => {
     const existing = values.get(ANALYSIS_BACKUP_KEY);
@@ -44,7 +61,7 @@ function storeAnalysisBackup(path, chunk) {
       Array.isArray(entry) && entry.length === 2 && entry[0] !== path) : [];
     entries.push([path, chunk]);
     return { writes: [[ANALYSIS_BACKUP_KEY, entries.slice(-ANALYSIS_BACKUP_LIMIT)]] };
-  }).catch(() => {});
+  }).then(result => { if (!result.ok) analysisBackupRecent.delete(path); }).catch(() => analysisBackupRecent.delete(path));
 }
 
 async function readAnalysisBackup(path) {
@@ -53,21 +70,47 @@ async function readAnalysisBackup(path) {
   return validAnalysisChunk(chunk) ? chunk : null;
 }
 
-async function fetchAnalysisChunk(path) {
+async function fetchAnalysisChunk(path, signal) {
+  if (signal?.aborted) throw signal.reason;
   if (window.navigator?.onLine === false) {
     const offline = await readAnalysisBackup(path);
+    if (signal?.aborted) throw signal.reason;
     if (offline) return offline;
   }
   try {
     const url = new URL(path, POSITIONS_ROOT).href;
-    let chunk = await fetchWithCacheFallback(url, "force-cache");
-    if (!validAnalysisChunk(chunk)) chunk = await fetchJSON(url, "reload");
+    let chunk = await fetchWithCacheFallback(url, "force-cache", signal);
+    if (!validAnalysisChunk(chunk)) chunk = await fetchJSON(url, "reload", signal);
     if (!validAnalysisChunk(chunk)) throw new Error("Invalid analysis chunk");
     return chunk;
   } catch (error) {
+    if (signal?.aborted) throw error;
     const backup = await readAnalysisBackup(path);
+    if (signal?.aborted) throw error;
     if (backup) return backup;
     throw error;
+  }
+}
+
+function analysisCacheLimit() {
+  return lowResourceDevice() || networkConstrained() ? MOBILE_ANALYSIS_CACHE_LIMIT : ANALYSIS_CACHE_LIMIT;
+}
+
+function trimAnalysisCache() {
+  // Active requests are tracked separately; never evict one and start a duplicate.
+  while (analysisCache.size > analysisCacheLimit()) {
+    const oldest = [...analysisCache.keys()].find(path => !analysisInFlight.has(path));
+    if (!oldest) break;
+    analysisCache.delete(oldest);
+  }
+}
+
+function cancelStaleAnalysis(keep) {
+  for (const [path, job] of analysisInFlight) {
+    if (keep.has(path)) continue;
+    analysisInFlight.delete(path);
+    if (analysisCache.get(path) === job.request) analysisCache.delete(path);
+    job.controller.abort();
   }
 }
 
@@ -77,19 +120,25 @@ function loadPositionAnalysis(position) {
   if (!ANALYSIS_PATH_PATTERN.test(path)) {
     return Promise.reject(new Error("Invalid analysis path"));
   }
-  let request = analysisCache.get(path);
+  let request = analysisCache.get(path) || analysisInFlight.get(path)?.request;
   if (request) analysisCache.delete(path);
   else {
-    request = fetchAnalysisChunk(path)
-      .catch(error => {
+    const controller = new AbortController();
+    request = fetchAnalysisChunk(path, controller.signal).then(
+      chunk => {
+        if (analysisInFlight.get(path)?.request === request) analysisInFlight.delete(path);
+        trimAnalysisCache();
+        return chunk;
+      },
+      error => {
+        if (analysisInFlight.get(path)?.request === request) analysisInFlight.delete(path);
         if (analysisCache.get(path) === request) analysisCache.delete(path);
         throw error;
       });
+    analysisInFlight.set(path, { controller, request });
   }
   analysisCache.set(path, request);
-  while (analysisCache.size > ANALYSIS_CACHE_LIMIT) {
-    analysisCache.delete(analysisCache.keys().next().value);
-  }
+  trimAnalysisCache();
   return request.then(details => {
     const detail = details[position.id];
     if (!detail || !Array.isArray(detail.candidates)) {
@@ -288,6 +337,7 @@ async function syncPositions({ initial = false, payload = null } = {}) {
 let refreshInFlight = false;
 let refreshRetryTimer = null;
 let refreshFailures = 0;
+let lastRefreshStartedAt = 0;
 
 function resetRefreshRecovery() {
   refreshFailures = 0;
@@ -296,17 +346,27 @@ function resetRefreshRecovery() {
 }
 
 function scheduleRefreshRecovery() {
-  if (refreshRetryTimer !== null || refreshFailures >= RECOVERY_DELAYS.length) return;
+  if (document.hidden || refreshRetryTimer !== null || refreshFailures >= RECOVERY_DELAYS.length) return;
   const delay = RECOVERY_DELAYS[refreshFailures++];
   refreshRetryTimer = window.setTimeout(() => {
     refreshRetryTimer = null;
-    if (window.navigator?.onLine !== false) refreshPositionsSilently();
+    if (!document.hidden && window.navigator?.onLine !== false) refreshPositionsSilently();
   }, delay);
 }
 
+function suspendRefreshRecovery() {
+  if (refreshRetryTimer !== null) window.clearTimeout(refreshRetryTimer);
+  refreshRetryTimer = null;
+}
+function refreshPositionsIfDue() {
+  if (!state.dataVersion || Date.now() - lastRefreshStartedAt >= RESUME_REFRESH_MIN_MS) {
+    return refreshPositionsSilently();
+  }
+}
 async function refreshPositionsSilently() {
-  if (refreshInFlight) return;
+  if (refreshInFlight || document.hidden || window.navigator?.onLine === false) return;
   refreshInFlight = true;
+  lastRefreshStartedAt = Date.now();
   try {
     let expectedVersion = null;
     if (state.dataVersion) {

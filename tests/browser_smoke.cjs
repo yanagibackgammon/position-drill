@@ -162,7 +162,10 @@ async function recoveryTests(browser, observe) {
       intercepted();
       try {
         await hold;
-        await route.fulfill({json:body});
+        try { await route.fulfill({json:body}); } catch (error) {
+          // A previously held request may already have been cancelled by the browser.
+          if (!/cancel|abort|closed|invalid interception/i.test(String(error))) throw error;
+        }
       } finally {finished();}
     };
     await retry.route(oldUrl,delayed,{times:1});
@@ -178,6 +181,7 @@ async function recoveryTests(browser, observe) {
         await Promise.race([entered,new Promise((_,reject)=>{interceptionTimeout=setTimeout(()=>reject(new Error("Delayed request not intercepted")),5000);})]);
       } finally {clearTimeout(interceptionTimeout);}
       await retry.evaluate(() => setKind("take"));
+      assert.equal(await retry.evaluate(p=>analysisInFlight.has(p),old.analysisPath),false,"obsolete question transport was removed");
     } finally {release();}
     await completed;
     await retry.unrouteAll({behavior:"wait"});

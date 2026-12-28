@@ -36,6 +36,7 @@ const context = {
   Math,
   JSON,
   Promise,
+  AbortController,
   Map,
   Set,
   Image: function Image() {},
@@ -1570,6 +1571,25 @@ run("Cached totals preserve deduplication after the production answer path", () 
   await evaluate(`loadPositionAnalysis({id:"a",analysisPath:"${path}"})`);
   assert.equal(calls,3);
   console.log("ok - Analysis requests share chunks and recover after failed transport");
+  // Skipping a question cancels the transport and never starts a fallback.
+  const oldPath = "data/analysis/checker-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json";
+  let cancelled = 0, attempts = 0;
+  context.fetch = async (url, {signal}) => {
+    attempts++;
+    return new Promise((resolve, reject) => signal.addEventListener("abort", () => {
+      cancelled++; reject(new Error("cancelled"));
+    }, {once:true}));
+  };
+  const stale = evaluate(`loadPositionAnalysis({id:"a",analysisPath:"${oldPath}"})`);
+  const rejection = assert.rejects(stale);
+  assert.equal(evaluate("analysisInFlight.size"),1);
+  evaluate("cancelStaleAnalysis(new Set())");
+  await rejection;
+  assert.equal(cancelled,1);
+  assert.equal(attempts,1,"cancelled requests must not retry");
+  assert.equal(evaluate("analysisInFlight.size"),0);
+  assert.equal(evaluate(`analysisCache.has("${oldPath}")`),false);
+  console.log("ok - Cancel obsolete analysis without retry or retaining the request");
 })().catch(error => {console.error(error);process.exitCode=1;});
 
 run("Compact question index restores strings and exact numeric values", () => {
@@ -1588,6 +1608,22 @@ run("Preload policy reduces speculative traffic on constrained connections", () 
   assert.equal(evaluate("preloadPolicy().boards"),1);
   delete context.window.navigator;
   assert.equal(evaluate("preloadPolicy().boards"),3);
+  const matchMedia=context.window.matchMedia;
+  context.window.matchMedia=query=>({matches:query.includes("max-width")});
+  assert.equal(evaluate("preloadPolicy().boards"),1);
+  assert.equal(evaluate("preloadPolicy().analyses"),0);
+  assert.equal(evaluate("preloadPolicy().answers"),false);
+  assert.equal(evaluate("boardCacheLimit()"),4);
+  assert.equal(evaluate("analysisCacheLimit()"),6);
+  assert.equal(evaluate("cloudFlushDelay()"),15000);
+  assert.equal(evaluate("cloudPollDelay()"),120000);
+  context.document.hidden=true;
+  assert.equal(evaluate("preloadPolicy().boards"),0);
+  context.document.hidden=false;
+  context.window.matchMedia=matchMedia;
+  evaluate("noteNetworkPressure()");
+  assert.equal(evaluate("preloadPolicy().boards"),0);
+  evaluate("networkPressureUntil=0");
 });
 
 run("Atomic answer snapshots preserve previous counts and migrate legacy keys", () => {

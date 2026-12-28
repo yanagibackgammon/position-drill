@@ -14,7 +14,9 @@ async function cloudRequest(path,{method="GET",body,account}={}){
     return response.status===204?null:await response.json();
   }finally{window.clearTimeout(timer);}
 }
-function cloudSchedule(delay=CLOUD_POLL_MS){
+function cloudPollDelay(){return lowResourceDevice() || networkConstrained() ? MOBILE_CLOUD_POLL_MS : CLOUD_POLL_MS;}
+function cloudFlushDelay(){return lowResourceDevice() || networkConstrained() ? MOBILE_CLOUD_FLUSH_MS : CLOUD_FLUSH_MS;}
+function cloudSchedule(delay=cloudPollDelay()){
   if(!cloudAccount||cloudAccount.needsLogin||cloudAccount.syncPaused)return;
   // Idle background tabs do not poll. Keep flushing durable unsent work.
   if(document.hidden&&!cloudSnapshot?.pending.length)return;
@@ -31,11 +33,11 @@ async function cloudSync(){
   if(document.hidden&&!cloudSnapshot?.pending.length)return;
   if(cloudSwitching||cloudBusy){cloudSchedule(1000);return;}
   if(cloudRetryAfter>Date.now()){cloudSchedule(0);return;}
-  if(window.navigator?.onLine===false){cloudNotice="Offline — answers saved on this device.";cloudRender();cloudSchedule(CLOUD_POLL_MS);return;}
+  if(window.navigator?.onLine===false){cloudNotice="Offline — answers saved on this device.";cloudRender();cloudSchedule(cloudPollDelay());return;}
   if(cloudTimer!==null){window.clearTimeout(cloudTimer);cloudTimer=null;cloudDueAt=0;}
   cloudBusy=account;
   cloudNotice="Syncing…";cloudRender();
-  let delay=CLOUD_POLL_MS;
+  let delay=cloudPollDelay();
   try{
     if(account.expiresAt<=Math.floor(Date.now()/1000)){const e=Error("Expired session");e.status=401;throw e;}
     if(!account.verified){
@@ -49,7 +51,8 @@ async function cloudSync(){
     }
     let more=false;
     // Limit one flush to four requests, yielding to the UI and free quota.
-    for(let i=0;i<4;i++){
+    const maxRequests=lowResourceDevice() || networkConstrained() ? 2 : 4;
+    for(let i=0;i<maxRequests;i++){
       if(cloudAccount!==account||cloudSwitching||account.needsLogin)return;
       const before=await cloudRead(account);
       const submitted=before.pending.slice(0,CLOUD_BATCH);
@@ -69,7 +72,7 @@ async function cloudSync(){
     if(cloudAccount!==account)return;
     cloudRetry=0;cloudRetryAfter=0;
     cloudNotice=more?"Syncing…":"Synced";
-    delay=more?500:CLOUD_POLL_MS;
+    delay=more?(lowResourceDevice() || networkConstrained()?2000:500):cloudPollDelay();
   }catch(error){
     if(cloudAccount!==account)return;
     if(error.code==="cursor_diverged"){
@@ -81,6 +84,7 @@ async function cloudSync(){
       cloudNotice="Session expired — sign in again to sync. Local answers are retained.";
     }else{
       cloudNotice=error.status===429?"Sync limit reached — answers saved on this device. Retrying automatically.":"Sync unavailable — answers saved on this device.";
+      if (!error.status || error.status===429 || error.status>=500) noteNetworkPressure();
       delay=Math.min(300000,15000*2**Math.min(cloudRetry++,5));
       cloudRetryAfter=Date.now()+Math.max(delay,error.retryAfter||0);
     }

@@ -243,6 +243,7 @@ function renderEmptyDrillState() {
   questionEpoch++;
   answerRequestedFor = null;
   state.current = null;
+  suspendSpeculativePreloads();
   state.answered = false;
   state.pipRevealed = false;
   state.selectedCheckerCandidateIndex = null;
@@ -322,6 +323,8 @@ function renderCurrent(pool = activePool()) {
     return;
   }
 
+  // Retain only the new current analysis before starting any new work.
+  cancelStaleAnalysis(new Set([state.current.analysisPath]));
   elements.card.hidden = false;
   elements.card.classList.remove("is-empty");
   elements.emptyFilterRecovery.hidden = true;

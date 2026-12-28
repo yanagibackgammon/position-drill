@@ -66,7 +66,13 @@ async function start() {
   }
 
   await initCloudStudy();
-  window.setInterval(refreshPositionsSilently, SYNC_INTERVAL_MS);
+  window.setInterval(() => { if (!document.hidden) refreshPositionsSilently(); }, SYNC_INTERVAL_MS);
+  window.navigator?.connection?.addEventListener?.("change", () => {
+    if (networkConstrained()) suspendSpeculativePreloads();
+    if (!document.hidden && state.current) refillBoardQueue();
+  });
+  window.addEventListener("offline", suspendSpeculativePreloads);
+  window.addEventListener("pagehide", () => { suspendSpeculativePreloads(); suspendRefreshRecovery(); });
   window.addEventListener("online", () => {
     resetRefreshRecovery();
     refreshPositionsSilently();
@@ -92,15 +98,19 @@ async function start() {
   elements.board.addEventListener("load", () => { delete elements.board.dataset.failedUrl; });
   window.addEventListener("storage", event => {
     if ([STORAGE_KEY, DAILY_STORAGE_KEY].includes(event.key)) synchronizeStudyStorage();
-    if (event.key === INDEX_CACHE_MARKER && !document.hidden) refreshPositionsSilently();
+    if (event.key === INDEX_CACHE_MARKER && !document.hidden) {
+      const marker = loadJSON(INDEX_CACHE_MARKER, null);
+      if (marker?.version !== state.dataVersion) refreshPositionsIfDue();
+    }
   });
 
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) return;
+    if (document.hidden) { suspendSpeculativePreloads(); suspendRefreshRecovery(); return; }
 
     synchronizeStudyStorage();
     if (ensureDailyRecord()) updateToday();
     scheduleDailyReset();
-    refreshPositionsSilently();
+    refreshPositionsIfDue();
+    if (state.current) refillBoardQueue();
   });
 }
